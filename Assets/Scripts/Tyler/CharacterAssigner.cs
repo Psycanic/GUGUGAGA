@@ -6,7 +6,20 @@ public class CharacterAssigner : NetworkBehaviour
     [SerializeField] NetworkObject parent;
     [SerializeField] NetworkObject baby;
 
-    bool m_OwnershipAssigned;
+    readonly NetworkVariable<bool> m_OwnershipAssigned = new(false);
+
+    // Check locally observed ownership as well as the server's completion flag:
+    // the two ownership messages and this variable may arrive on different frames.
+    public bool HasAssignedPair()
+    {
+        var roles = PartyRoleCoordinator.Instance;
+        return IsSpawned && NetworkManager != null && NetworkManager.IsListening &&
+               !NetworkManager.ShutdownInProgress && m_OwnershipAssigned.Value &&
+               roles != null && roles.IsSpawned && roles.RolesLocked && roles.HasBothRoles &&
+               parent != null && parent.IsSpawned && baby != null && baby.IsSpawned &&
+               parent.OwnerClientId == roles.ParentOwnerClientId &&
+               baby.OwnerClientId == roles.BabyOwnerClientId;
+    }
 
     public override void OnNetworkSpawn()
     {
@@ -38,7 +51,7 @@ public class CharacterAssigner : NetworkBehaviour
         System.Collections.Generic.List<ulong> clientsCompleted,
         System.Collections.Generic.List<ulong> clientsTimedOut)
     {
-        if (sceneName == "Main")
+        if (sceneName == "Main" && clientsTimedOut.Count == 0)
         {
             AssignOwnershipIfReady();
         }
@@ -46,7 +59,7 @@ public class CharacterAssigner : NetworkBehaviour
 
     void AssignOwnershipIfReady()
     {
-        if (m_OwnershipAssigned || !IsServer)
+        if (m_OwnershipAssigned.Value || !IsServer)
         {
             return;
         }
@@ -69,8 +82,11 @@ public class CharacterAssigner : NetworkBehaviour
             return;
         }
 
-        parent.ChangeOwnership(parentOwner);
-        baby.ChangeOwnership(babyOwner);
-        m_OwnershipAssigned = true;
+        if (!NetworkManager.ConnectedClients.ContainsKey(parentOwner) ||
+            !NetworkManager.ConnectedClients.ContainsKey(babyOwner)) return;
+
+        if (parent.OwnerClientId != parentOwner) parent.ChangeOwnership(parentOwner);
+        if (baby.OwnerClientId != babyOwner) baby.ChangeOwnership(babyOwner);
+        m_OwnershipAssigned.Value = true;
     }
 }
