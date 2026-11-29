@@ -7,11 +7,25 @@ using UnityEngine.UI;
 /// </summary>
 public class VoiceChatUI : MonoBehaviour
 {
+    public static VoiceChatUI Instance { get; private set; }
+
     [SerializeField] Button muteButton;
     [SerializeField] TMP_Text muteButtonLabel; // optional
     [SerializeField] TMP_Text statusText;      // optional
 
     VoiceChatController m_Controller;
+
+    void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+        DontDestroyOnLoad(gameObject);
+    }
 
     void OnEnable()
     {
@@ -47,15 +61,11 @@ public class VoiceChatUI : MonoBehaviour
         }
 
         if (m_Controller != null)
-        {
             m_Controller.StateChanged -= Refresh;
-        }
 
         m_Controller = controller;
         if (m_Controller != null)
-        {
             m_Controller.StateChanged += Refresh;
-        }
 
         Refresh();
     }
@@ -65,19 +75,13 @@ public class VoiceChatUI : MonoBehaviour
         var connected = m_Controller != null && m_Controller.State == VoiceConnectionState.Connected;
 
         if (muteButton != null)
-        {
             muteButton.interactable = connected;
-        }
 
         if (muteButtonLabel != null)
-        {
             muteButtonLabel.text = m_Controller != null && m_Controller.IsMuted ? "Unmute" : "Mute";
-        }
 
         if (statusText != null)
-        {
             statusText.text = m_Controller != null ? m_Controller.StatusMessage : "Voice not connected.";
-        }
     }
 
     void OnMuteClicked() => m_Controller?.ToggleMute();
