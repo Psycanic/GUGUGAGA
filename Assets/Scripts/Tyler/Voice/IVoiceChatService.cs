@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using UnityEngine.Audio;
 
 /// <summary>
 /// Provider-independent voice chat operations. Nothing outside the implementing class
@@ -12,10 +11,10 @@ public interface IVoiceChatService
 
     event Action<bool> MuteChanged;
 
-    /// <summary>A remote participant entered the channel. The argument is their player ID.</summary>
+    /// <summary>A remote participant entered. The argument is an opaque voice-service participant ID.</summary>
     event Action<string> ParticipantJoined;
 
-    /// <summary>A remote participant left the channel. The argument is their player ID.</summary>
+    /// <summary>A remote participant left. The argument is an opaque voice-service participant ID.</summary>
     event Action<string> ParticipantLeft;
 
     Task JoinAsync(string channelName);
@@ -25,9 +24,10 @@ public interface IVoiceChatService
     void SetMuted(bool muted);
 
     /// <summary>
-    /// Routes one remote participant's incoming voice through an audio mixer group
-    /// (for example one containing a Pitch Shifter). Pass null to play the voice unfiltered.
+    /// Routes one remote participant's incoming voice through a receiver-side sample filter.
+    /// Use the opaque participant ID from the join event; it is not a Netcode client ID.
+    /// Pass null to play the voice unfiltered.
     /// Works whether or not the participant has joined yet.
     /// </summary>
-    void SetParticipantFilter(string playerId, AudioMixerGroup filter);
+    void SetParticipantFilter(string participantId, VoiceFilter filter);
 }

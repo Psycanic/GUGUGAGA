@@ -1,7 +1,6 @@
 using System;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.Audio;
 
 public enum VoiceConnectionState
 {
@@ -23,12 +22,12 @@ public class VoiceChatController : MonoBehaviour
     public static event Action<VoiceChatController> Changed;
 
     [Header("Filters")]
-    [SerializeField] AudioMixerGroup parentVoiceFilter;
-    [SerializeField] AudioMixerGroup babyVoiceFilter;
+    [SerializeField] VoiceFilter parentVoiceFilter;
+    [SerializeField] VoiceFilter babyVoiceFilter;
 
     IVoiceChatService m_Voice;
     NetworkManager m_WatchedNetworkManager;
-    string m_RemotePlayerId;
+    string m_RemoteParticipantId;
     bool m_IsJoining;
 
     public event Action StateChanged;
@@ -102,7 +101,7 @@ public class VoiceChatController : MonoBehaviour
 
     async void LeaveVoice()
     {
-        m_RemotePlayerId = null;
+        m_RemoteParticipantId = null;
         try
         {
             await m_Voice.LeaveAsync();
@@ -115,47 +114,38 @@ public class VoiceChatController : MonoBehaviour
         SetState(VoiceConnectionState.Disconnected, "Voice not connected.");
     }
 
-    void OnVoiceParticipantJoined(string playerId)
+    void OnVoiceParticipantJoined(string participantId)
     {
         // The party holds two players, so there is exactly one remote voice.
-        m_RemotePlayerId = playerId;
+        m_RemoteParticipantId = participantId;
         RefreshFilters();
     }
 
-    void OnVoiceParticipantLeft(string playerId)
+    void OnVoiceParticipantLeft(string participantId)
     {
-        if (m_RemotePlayerId == playerId)
+        if (m_RemoteParticipantId == participantId)
         {
-            m_RemotePlayerId = null;
+            m_RemoteParticipantId = null;
         }
     }
 
-    void OnRoleCoordinatorChanged(PartyRoleCoordinator _) => RefreshFilters();
+    void OnRoleCoordinatorChanged(PartyRoleCoordinator _)
+    {
+        RefreshFilters();
+    }
 
     void RefreshFilters()
     {
-        if (m_RemotePlayerId != null)
-        {
-            m_Voice.SetParticipantFilter(m_RemotePlayerId, ResolveRemoteFilter());
-        }
+        if (m_RemoteParticipantId != null)
+            m_Voice.SetParticipantFilter(m_RemoteParticipantId, ResolveRemoteFilter());
     }
 
-    // With two players and fixed Parent/Baby roles, the remote speaker's role is the opposite of
-    // the local player's, so no mapping between NGO client IDs and voice IDs is needed.
-    AudioMixerGroup ResolveRemoteFilter()
+    // Apply the remote participant's selected role even if the local player has not selected one.
+    VoiceFilter ResolveRemoteFilter()
     {
         var roles = PartyRoleCoordinator.Instance;
-        var networkManager = NetworkManager.Singleton;
-        if (roles == null || networkManager == null || !roles.IsSpawned ||
-            !roles.TryGetRoleOwners(out var parentOwner, out var babyOwner))
-        {
-            return null; // roles not settled yet: unfiltered
-        }
-
-        var localClientId = networkManager.LocalClientId;
-        if (localClientId == parentOwner) return babyVoiceFilter;
-        if (localClientId == babyOwner) return parentVoiceFilter;
-        return null;
+        if (roles == null || !roles.TryGetTeammateRole(out var teammateRole)) return null;
+        return teammateRole == PartyRole.Baby ? babyVoiceFilter : parentVoiceFilter;
     }
 
     void WatchNetworkManager()
@@ -171,10 +161,7 @@ public class VoiceChatController : MonoBehaviour
     void UnwatchNetworkManager()
     {
         if (m_WatchedNetworkManager != null)
-        {
             m_WatchedNetworkManager.OnClientStopped -= OnNetworkClientStopped;
-        }
-
         m_WatchedNetworkManager = null;
     }
 

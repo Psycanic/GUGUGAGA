@@ -3,20 +3,24 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Unity.Services.Vivox;
 using UnityEngine;
-using UnityEngine.Audio;
 
 /// <summary>
 /// Vivox implementation of IVoiceChatService
 /// 2D group channel
 ///
 /// Voice filtering is receiver-side: each remote participant gets a Vivox participant tap
-/// (an AudioSource carrying only that player's voice), and the filter is that AudioSource's
-/// output mixer group. Vivox has no supported hook for altering outgoing microphone audio.
+/// (an AudioSource carrying only that player's voice), where a VoiceFilterRunner processes the samples
 /// </summary>
 public class VivoxVoiceChatService : IVoiceChatService
 {
-    readonly Dictionary<string, VivoxParticipant> m_Participants = new();
-    readonly Dictionary<string, AudioMixerGroup> m_Filters = new();
+    sealed class ParticipantState
+    {
+        public VivoxParticipant Participant;
+        public VoiceFilter Filter;
+        public VoiceFilter FilterInstance;
+    }
+
+    readonly Dictionary<string, ParticipantState> m_Participants = new();
 
     string m_ChannelName;
     bool m_Initialized;
@@ -31,19 +35,10 @@ public class VivoxVoiceChatService : IVoiceChatService
     public async Task JoinAsync(string channelName)
     {
         if (string.IsNullOrWhiteSpace(channelName))
-        {
             throw new ArgumentException("A channel name is required.", nameof(channelName));
-        }
 
-        if (m_ChannelName == channelName)
-        {
-            return;
-        }
-
-        if (m_ChannelName != null)
-        {
-            await LeaveAsync();
-        }
+        if (m_ChannelName == channelName) return;
+        if (m_ChannelName != null) await LeaveAsync();
 
         await EnsureLoggedInAsync();
         Subscribe();
@@ -63,21 +58,20 @@ public class VivoxVoiceChatService : IVoiceChatService
 
     public async Task LeaveAsync()
     {
-        if (m_ChannelName == null)
-        {
-            return;
-        }
+        if (m_ChannelName == null) return;
 
         var channelName = m_ChannelName;
         m_ChannelName = null;
 
-        foreach (var participant in m_Participants.Values)
+        foreach (var pair in m_Participants)
         {
-            DestroyTap(participant);
+            var state = pair.Value;
+            if (state.Participant == null) continue;
+
+            DestroyTap(state);
         }
 
         m_Participants.Clear();
-        m_Filters.Clear();
 
         try
         {
@@ -101,23 +95,24 @@ public class VivoxVoiceChatService : IVoiceChatService
         MuteChanged?.Invoke(muted);
     }
 
-    public void SetParticipantFilter(string playerId, AudioMixerGroup filter)
+    public void SetParticipantFilter(string participantId, VoiceFilter filter)
     {
-        if (string.IsNullOrEmpty(playerId))
+        if (string.IsNullOrEmpty(participantId))
         {
             return;
         }
 
-        if (filter != null)
+        if (!m_Participants.TryGetValue(participantId, out var state))
         {
-            m_Filters[playerId] = filter;
-        }
-        else
-        {
-            m_Filters.Remove(playerId);
+            if (filter == null) return;
+            state = new ParticipantState();
+            m_Participants.Add(participantId, state);
         }
 
-        ApplyFilter(playerId);
+        if (state.Filter == filter && (filter == null || state.FilterInstance != null)) return;
+
+        state.Filter = filter;
+        ApplyFilter(participantId);
     }
 
     async Task EnsureLoggedInAsync()
@@ -155,24 +150,39 @@ public class VivoxVoiceChatService : IVoiceChatService
 
     void OnParticipantAdded(VivoxParticipant participant)
     {
-        if (participant.IsSelf || participant.ChannelName != m_ChannelName) return;
+        if (participant.ChannelName != m_ChannelName) return;
+        if (participant.IsSelf) return;
 
-        var playerId = participant.PlayerId;
-        m_Participants[playerId] = participant;
+        var participantId = participant.PlayerId;
+        var state = GetOrCreateParticipantState(participantId);
+        state.Participant = participant;
+
         CreateTap(participant);
-        ApplyFilter(playerId);
-        ParticipantJoined?.Invoke(playerId);
+        ApplyFilter(participantId);
+        ParticipantJoined?.Invoke(participantId);
     }
 
     void OnParticipantRemoved(VivoxParticipant participant)
     {
-        if (participant.IsSelf || participant.ChannelName != m_ChannelName) return;
+        if (participant.ChannelName != m_ChannelName) return;
 
-        var playerId = participant.PlayerId;
-        DestroyTap(participant);
-        m_Participants.Remove(playerId);
-        m_Filters.Remove(playerId);
-        ParticipantLeft?.Invoke(playerId);
+        var participantId = participant.PlayerId;
+        if (!m_Participants.TryGetValue(participantId, out var state)) return;
+
+        DestroyTap(state);
+        m_Participants.Remove(participantId);
+        ParticipantLeft?.Invoke(participantId);
+    }
+
+    ParticipantState GetOrCreateParticipantState(string participantId)
+    {
+        if (!m_Participants.TryGetValue(participantId, out var state))
+        {
+            state = new ParticipantState();
+            m_Participants.Add(participantId, state);
+        }
+
+        return state;
     }
 
     static void CreateTap(VivoxParticipant participant)
@@ -200,8 +210,17 @@ public class VivoxVoiceChatService : IVoiceChatService
         }
     }
 
-    static void DestroyTap(VivoxParticipant participant)
+    void DestroyTap(ParticipantState state)
     {
+        var participant = state.Participant;
+        if (participant.ParticipantTapAudioSource != null &&
+            participant.ParticipantTapAudioSource.TryGetComponent<VoiceFilterRunner>(out var runner))
+        {
+            runner.SetFilter(null);
+        }
+
+        DestroyFilterInstance(state);
+
         try
         {
             participant.DestroyVivoxParticipantTap();
@@ -212,17 +231,46 @@ public class VivoxVoiceChatService : IVoiceChatService
         }
     }
 
-    void ApplyFilter(string playerId)
+    void ApplyFilter(string participantId)
     {
-        if (!m_Participants.TryGetValue(playerId, out var participant)) return;
+        if (!m_Participants.TryGetValue(participantId, out var state) || state.Participant == null) return;
 
+        var participant = state.Participant;
         var source = participant.ParticipantTapAudioSource;
-        if (source == null)
+        if (source == null) return;
+
+        if (!source.TryGetComponent<VoiceFilterRunner>(out var runner))
+            runner = source.gameObject.AddComponent<VoiceFilterRunner>();
+
+        if (state.Filter == null)
         {
+            runner.SetFilter(null);
+            DestroyFilterInstance(state);
             return;
         }
 
-        m_Filters.TryGetValue(playerId, out var filter);
-        source.outputAudioMixerGroup = filter; // null restores the default, unfiltered output
+        var instance = UnityEngine.Object.Instantiate(state.Filter);
+        try
+        {
+            instance.Initialize(AudioSettings.outputSampleRate);
+        }
+        catch
+        {
+            UnityEngine.Object.Destroy(instance);
+            throw;
+        }
+
+        runner.SetFilter(instance);
+        DestroyFilterInstance(state);
+        state.FilterInstance = instance;
+    }
+
+    static void DestroyFilterInstance(ParticipantState state)
+    {
+        if (state.FilterInstance != null)
+        {
+            UnityEngine.Object.Destroy(state.FilterInstance);
+            state.FilterInstance = null;
+        }
     }
 }

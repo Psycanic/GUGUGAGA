@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 75497a75636fb464484aae149470480c, type: 3}
+  m_Name: New Sample Trigger Filter
+  m_EditorClassIdentifier: Assembly-CSharp::SampleTriggerFilter
+  clips:
+  - {fileID: 8300000, guid: 08396391665774f79ad8758beff63ad9, type: 3}
+  - {fileID: 8300000, guid: 21f147215e24c474ca5dd4d4e73d9c20, type: 3}
+  - {fileID: 8300000, guid: b18ceb2140e1f4c8492919023825f999, type: 3}
+  - {fileID: 8300000, guid: 2497a7c83d5084899a6639caf0caab45, type: 3}
+  - {fileID: 8300000, guid: c9c37e62db766480eb65bdab9d766209, type: 3}
+  - {fileID: 8300000, guid: 6189645cc13404b74a26bbdae61133f9, type: 3}
+  - {fileID: 8300000, guid: f307c0f9627c4498d99735d07b28ae3a, type: 3}
+  - {fileID: 8300000, guid: a0c2f5a9bd038401387e420ca5637128, type: 3}
+  - {fileID: 8300000, guid: a6cde4927a37d44abb4d5b6b7911f3f2, type: 3}
+  - {fileID: 8300000, guid: 9b29a5dd8f6c44952b5edd2939def36e, type: 3}
+  - {fileID: 8300000, guid: 453abfe0403f64e98bc2dd0b7683b740, type: 3}
+  maxVoices: 5
+  minRetriggerMs: 160
+  pitchTrackAmount: 0.5
+  cutAfterMs: 100
+  onsetThreshold: 0.025
+  gateCloseThreshold: 0.012
+  noiseFloorOpenRatio: 2.5
+  noiseFloorCloseRatio: 1.5
+  hangoverMs: 220
+  retriggerFadeMs: 120
+  outputGain: 0.4
