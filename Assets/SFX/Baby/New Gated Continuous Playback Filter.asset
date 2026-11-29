@@ -17,7 +17,7 @@ MonoBehaviour:
   levelSamples: 0
   randomizeAfterLongPause: 0
   variationPauseMs: 1500
-  hangoverMs: 200
+  hangoverMs: 80
   gateOpenThreshold: 0.02
   gateCloseThreshold: 0.01
   noiseFloorOpenRatio: 2.5
