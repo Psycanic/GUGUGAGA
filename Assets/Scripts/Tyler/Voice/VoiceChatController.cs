@@ -36,6 +36,11 @@ public class VoiceChatController : MonoBehaviour
     public string StatusMessage { get; private set; } = "Voice not connected.";
     public bool IsMuted => m_Voice.IsMuted;
 
+    // Muting also forces this to false: the SDK stops reporting speech changes while muted,
+    // so a mute mid-sentence could otherwise leave the last "speaking" state stuck on.
+    public bool IsLocalSpeaking => m_Voice.IsLocalSpeaking && !m_Voice.IsMuted;
+    public event Action<bool> LocalSpeakingChanged;
+
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -49,6 +54,7 @@ public class VoiceChatController : MonoBehaviour
 
         m_Voice = new VivoxVoiceChatService();
         m_Voice.MuteChanged += OnMuteChanged;
+        m_Voice.LocalSpeakingChanged += OnLocalSpeakingChanged;
         m_Voice.ParticipantJoined += OnVoiceParticipantJoined;
         m_Voice.ParticipantLeft += OnVoiceParticipantLeft;
 
@@ -65,6 +71,7 @@ public class VoiceChatController : MonoBehaviour
         PartySessionService.PartyJoined -= OnPartyJoined;
         PartyRoleCoordinator.Changed -= OnRoleCoordinatorChanged;
         m_Voice.MuteChanged -= OnMuteChanged;
+        m_Voice.LocalSpeakingChanged -= OnLocalSpeakingChanged;
         m_Voice.ParticipantJoined -= OnVoiceParticipantJoined;
         m_Voice.ParticipantLeft -= OnVoiceParticipantLeft;
         UnwatchNetworkManager();
@@ -167,7 +174,13 @@ public class VoiceChatController : MonoBehaviour
 
     void OnNetworkClientStopped(bool _) => LeaveVoice();
 
-    void OnMuteChanged(bool _) => StateChanged?.Invoke();
+    void OnMuteChanged(bool _)
+    {
+        StateChanged?.Invoke();
+        LocalSpeakingChanged?.Invoke(IsLocalSpeaking);
+    }
+
+    void OnLocalSpeakingChanged(bool _) => LocalSpeakingChanged?.Invoke(IsLocalSpeaking);
 
     void SetState(VoiceConnectionState state, string message)
     {

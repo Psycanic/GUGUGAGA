@@ -17,6 +17,11 @@ public interface IVoiceChatService
     /// <summary>A remote participant left. The argument is an opaque voice-service participant ID.</summary>
     event Action<string> ParticipantLeft;
 
+    /// <summary>True while speech is detected on the local microphone.</summary>
+    bool IsLocalSpeaking { get; }
+
+    event Action<bool> LocalSpeakingChanged;
+
     Task JoinAsync(string channelName);
     Task LeaveAsync();
 

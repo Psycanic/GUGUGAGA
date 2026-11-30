@@ -25,12 +25,16 @@ public class VivoxVoiceChatService : IVoiceChatService
     string m_ChannelName;
     bool m_Initialized;
     bool m_Subscribed;
+    VivoxParticipant m_Self;
 
     public bool IsMuted { get; private set; }
 
     public event Action<bool> MuteChanged;
     public event Action<string> ParticipantJoined;
     public event Action<string> ParticipantLeft;
+
+    public bool IsLocalSpeaking { get; private set; }
+    public event Action<bool> LocalSpeakingChanged;
 
     public async Task JoinAsync(string channelName)
     {
@@ -59,6 +63,8 @@ public class VivoxVoiceChatService : IVoiceChatService
     public async Task LeaveAsync()
     {
         if (m_ChannelName == null) return;
+
+        UnwatchSelf();
 
         var channelName = m_ChannelName;
         m_ChannelName = null;
@@ -151,7 +157,11 @@ public class VivoxVoiceChatService : IVoiceChatService
     void OnParticipantAdded(VivoxParticipant participant)
     {
         if (participant.ChannelName != m_ChannelName) return;
-        if (participant.IsSelf) return;
+        if (participant.IsSelf)
+        {
+            WatchSelf(participant);
+            return;
+        }
 
         var participantId = participant.PlayerId;
         var state = GetOrCreateParticipantState(participantId);
@@ -166,12 +176,45 @@ public class VivoxVoiceChatService : IVoiceChatService
     {
         if (participant.ChannelName != m_ChannelName) return;
 
+        if (participant.IsSelf)
+        {
+            UnwatchSelf();
+            return;
+        }
+
         var participantId = participant.PlayerId;
         if (!m_Participants.TryGetValue(participantId, out var state)) return;
 
         DestroyTap(state);
         m_Participants.Remove(participantId);
         ParticipantLeft?.Invoke(participantId);
+    }
+
+    void WatchSelf(VivoxParticipant participant)
+    {
+        UnwatchSelf();
+        m_Self = participant;
+        m_Self.ParticipantSpeechDetected += OnSelfSpeechDetected;
+        SetLocalSpeaking(m_Self.SpeechDetected);
+    }
+
+    void UnwatchSelf()
+    {
+        if (m_Self != null)
+            m_Self.ParticipantSpeechDetected -= OnSelfSpeechDetected;
+
+        m_Self = null;
+        SetLocalSpeaking(false);
+    }
+
+    void OnSelfSpeechDetected() => SetLocalSpeaking(m_Self != null && m_Self.SpeechDetected);
+
+    void SetLocalSpeaking(bool speaking)
+    {
+        if (IsLocalSpeaking == speaking) return;
+
+        IsLocalSpeaking = speaking;
+        LocalSpeakingChanged?.Invoke(speaking);
     }
 
     ParticipantState GetOrCreateParticipantState(string participantId)
