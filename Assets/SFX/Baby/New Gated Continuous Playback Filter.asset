@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1cb25968b158e44ae9f2fe0a125aec74, type: 3}
+  m_Name: New Gated Continuous Playback Filter
+  m_EditorClassIdentifier: Assembly-CSharp::GatedContinuousPlaybackFilter
+  clips:
+  - {fileID: 8300000, guid: 769f656671edc41beb20db789559d45a, type: 3}
+  levelSamples: 0
+  randomizeAfterLongPause: 0
+  variationPauseMs: 1500
+  hangoverMs: 80
+  gateOpenThreshold: 0.02
+  gateCloseThreshold: 0.01
+  noiseFloorOpenRatio: 2.5
+  noiseFloorCloseRatio: 1.5
+  envelopeAttackMs: 15
+  envelopeReleaseMs: 120
+  envelopeSensitivity: 6
+  pitchFollow: 0.15
+  referencePitch: 180
+  rateClamp: 0.25
+  outputGain: 0.35
+  loopCrossfadeMs: 70

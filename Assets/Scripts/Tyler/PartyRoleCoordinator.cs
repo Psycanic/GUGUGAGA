@@ -101,6 +101,28 @@ public class PartyRoleCoordinator : NetworkBehaviour
         return HasBothRoles;
     }
 
+    /// <summary>Resolves the teammate's assigned role without requiring the local role to be claimed.</summary>
+    public bool TryGetTeammateRole(out PartyRole teammateRole)
+    {
+        if (IsSpawned && NetworkManager != null && NetworkManager.IsListening)
+        {
+            var localClientId = NetworkManager.LocalClientId;
+            var parentOwnedByTeammate =
+                m_ParentOwner.Value != NoClient && m_ParentOwner.Value != localClientId;
+            var babyOwnedByTeammate =
+                m_BabyOwner.Value != NoClient && m_BabyOwner.Value != localClientId;
+
+            if (parentOwnedByTeammate != babyOwnedByTeammate)
+            {
+                teammateRole = parentOwnedByTeammate ? PartyRole.Parent : PartyRole.Baby;
+                return true;
+            }
+        }
+
+        teammateRole = default;
+        return false;
+    }
+
     public void SetRolesLocked(bool isLocked)
     {
         if (IsServer)
