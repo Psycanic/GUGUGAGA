@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 8959064049209755712}
   - component: {fileID: 5104703494656577532}
   - component: {fileID: 708840124282162148}
+  - component: {fileID: 4948341579017231628}
   m_Layer: 0
   m_Name: HearingEnemy
   m_TagString: Untagged
@@ -73,7 +74,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 3354815949
+  GlobalObjectIdHash: 1618137410
   InScenePlacedSourceGlobalObjectIdHash: 576024958
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -175,6 +176,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 15df5536f186b4d9db2b24db13e33146, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HearingRule
+--- !u!114 &4948341579017231628
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 835143256895220831}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 311bb0cbc1c7e46d991faaf5b477fb1c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Howard.Puzzles.PuzzleVanish
+  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &1364069242230894301
 GameObject:
   m_ObjectHideFlags: 0
@@ -258,7 +272,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: d35b485568c8e4905af40822ddc73a5d, type: 3}
+  m_Sprite: {fileID: -9134727984297833332, guid: 50a514ac6c33ad74ead1095e71d8df82, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -281,7 +295,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6ba92c8993bd4d2e8c805ac960d7c6f4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemySprite
-  movementThreshold: 0.05
+  movementThreshold: 1
 --- !u!95 &3580709288322999688
 Animator:
   serializedVersion: 7

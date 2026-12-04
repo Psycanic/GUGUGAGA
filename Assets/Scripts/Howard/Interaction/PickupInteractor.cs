@@ -1,4 +1,5 @@
 using System;
+using Howard.Puzzles;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -28,7 +29,12 @@ namespace Howard.Interaction
         [SerializeField] InputAction pickup = new("Pick Up", InputActionType.Button, "<Keyboard>/f");
         [SerializeField] InputAction toss = new("Throw", InputActionType.Button, "<Mouse>/leftButton");
 
+        [SerializeField] Key useKey = Key.E;
+        public PuzzleStation Station { get; private set; }
+        public string UseKeyLabel => useKey.ToString();
+        internal PickupItem Held => held;
         Collider[] overlaps = new Collider[16];
+        RaycastHit[] stationHits = new RaycastHit[8];
         PlayerSignals signals;
         PickupItem selected, held;
         readonly NetworkVariable<Vector2> heldLook = new();
@@ -48,9 +54,13 @@ namespace Howard.Interaction
             ViewCamera = eye.GetComponentInChildren<Camera>(true);
         }
 
-        public override void OnLostOwnership() => selected = null;
+        public override void OnLostOwnership()
+        {
+            selected = null;
+            Station = null;
+        }
         void OnEnable() { pickup.Enable(); toss.Enable(); }
-        void OnDisable() { pickup.Disable(); toss.Disable(); selected = null; }
+        void OnDisable() { pickup.Disable(); toss.Disable(); selected = null; Station = null; }
 
         public override void OnDestroy()
         {
@@ -61,9 +71,13 @@ namespace Howard.Interaction
 
         void LateUpdate()
         {
+            Station = null;
             if (!Ready || !IsOwner) { selected = null; return; }
             var angles = eye.localEulerAngles;
             Vector2 aim = new(Mathf.DeltaAngle(0, angles.y), Mathf.DeltaAngle(0, angles.x));
+            Station = FindStation(eye.rotation);
+            if (Station && Keyboard.current != null && Keyboard.current[useKey].wasPressedThisFrame)
+                UseRpc(Station.NetworkObject, Station.Revision, aim);
             if (signals.IsHolding)
             {
                 selected = null;
@@ -80,10 +94,36 @@ namespace Howard.Interaction
                 return;
             }
 
-            var candidate = Find(eye.rotation);
+            var candidate = Station ? null : Find(eye.rotation);
             selected = candidate;
             if (candidate != null && pickup.WasPressedThisFrame())
                 PickupRpc(candidate.NetworkObject, aim);
+        }
+
+        PuzzleStation FindStation(Quaternion view)
+        {
+            int count;
+            while ((count = Physics.RaycastNonAlloc(eye.position, view * Vector3.forward, stationHits, radius,
+                detectionLayers, QueryTriggerInteraction.Ignore)) == stationHits.Length)
+                Array.Resize(ref stationHits, stationHits.Length * 2);
+            Collider nearest = null;
+            float distance = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = stationHits[i];
+                if (hit.distance >= distance || hit.collider.GetComponentInParent<PlayerSignals>()) continue;
+                nearest = hit.collider;
+                distance = hit.distance;
+            }
+            return nearest && nearest.TryGetComponent<PuzzleStation>(out var station) && station.IsSpawned ? station : null;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void UseRpc(NetworkObjectReference requested, int revision, Vector2 aim)
+        {
+            if (!AcceptAim(aim) || !requested.TryGet(out var obj, NetworkManager)) return;
+            var station = FindStation(ReplicatedView);
+            if (station && station.NetworkObject == obj && station.Revision == revision) station.Use(this);
         }
 
         PickupItem Find(Quaternion view, NetworkObject requested = null)
@@ -124,15 +164,21 @@ namespace Howard.Interaction
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        void PickupRpc(NetworkObjectReference requested, Vector2 aim)
+        internal void PickupRpc(NetworkObjectReference requested, Vector2 aim)
         {
             if (held != null || !AcceptAim(aim) || !requested.TryGet(out var obj, NetworkManager)) return;
             // Ranking is local to the view. Recheck the requested collider on the
             // server even if interpolation makes another eligible prop rank first.
             var item = Find(ReplicatedView, obj);
-            if (item == null || !item.Take(this)) return;
+            TakeItem(item);
+        }
+
+        internal bool TakeItem(PickupItem item)
+        {
+            if (held || !item || !item.Take(this)) return false;
             held = item;
             signals.SetHoldingServer(true);
+            return true;
 
         }
 
@@ -160,7 +206,7 @@ namespace Howard.Interaction
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        void ThrowRpc(Vector3 direction)
+        internal void ThrowRpc(Vector3 direction)
         {
             if (held == null || !Ready || !float.IsFinite(direction.sqrMagnitude) ||
                 Mathf.Abs(direction.sqrMagnitude - 1f) > 0.01f) return;
@@ -174,7 +220,7 @@ namespace Howard.Interaction
             var pose = PoseFromView(view);
             pose.position += view * releasePositionOffset;
             if (!held.TryPlaceForRelease(eye.position, pose)) return;
-            Release(direction.normalized * throwSpeed + Vector3.up * upwardSpeed);
+            Release(direction.normalized * throwSpeed + Vector3.up * upwardSpeed, true);
         }
 
         void Drop()
@@ -186,9 +232,9 @@ namespace Howard.Interaction
             Release(Vector3.zero);
         }
 
-        void Release(Vector3 velocity)
+        void Release(Vector3 velocity, bool thrown = false)
         {
-            if (held != null) held.Release(velocity, throwCooldown);
+            if (held != null) held.Release(velocity, throwCooldown, thrown);
             held = null;
             if (signals != null && signals.IsSpawned && signals.IsServer) signals.SetHoldingServer(false);
         }

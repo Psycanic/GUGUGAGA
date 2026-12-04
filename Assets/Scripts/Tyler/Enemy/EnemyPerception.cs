@@ -23,7 +23,7 @@ public class EnemyPerception : MonoBehaviour
         {
             if (!m_WarnedMissingRule)
             {
-                Debug.LogError("Add a ProvocationRule (HoldingInSightRule or HearingRule) to this enemy.", this);
+                Debug.LogError("Add a ProvocationRule (HoldingRule, HoldingInSightRule, or HearingRule) to this enemy.", this);
                 m_WarnedMissingRule = true;
             }
 

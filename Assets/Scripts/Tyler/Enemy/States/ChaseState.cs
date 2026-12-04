@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Follows the stimulus position and switches to Investigate as soon as aggro ends.
-// Only enemies whose rule responds with Chase (for example HoldingInSightRule) ever enter this.
+// Only enemies whose rule responds with Chase (for example HoldingRule or HoldingInSightRule) ever enter this.
 internal sealed class ChaseState : IEnemyState
 {
     const float DestinationRefreshInterval = 0.2f;
