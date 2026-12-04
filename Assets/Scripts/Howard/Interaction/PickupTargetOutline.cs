@@ -10,11 +10,11 @@ namespace Howard.Interaction
         MaterialPropertyBlock properties;
 
         // A draw lasts one frame and is restricted to the selecting player's camera.
-        public void Draw(PickupItem item, Camera view)
+        public void Draw(MeshRenderer[] renderers, Camera view)
         {
             if (!isActiveAndEnabled || !outlineMaterial || !view || !view.isActiveAndEnabled) return;
             properties ??= new MaterialPropertyBlock();
-            foreach (var renderer in item.OutlineRenderers)
+            foreach (var renderer in renderers)
             {
                 if (!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
                     renderer.forceRenderingOff || !renderer.TryGetComponent<MeshFilter>(out var filter)) continue;

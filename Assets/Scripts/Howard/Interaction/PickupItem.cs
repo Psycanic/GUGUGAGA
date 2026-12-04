@@ -1,4 +1,5 @@
 using Unity.Netcode;
+using Howard.Puzzles;
 using UnityEngine;
 
 namespace Howard.Interaction
@@ -9,7 +10,11 @@ namespace Howard.Interaction
     {
         readonly NetworkVariable<ulong> holder = new(ulong.MaxValue);
         readonly NetworkVariable<double> availableAt = new();
-        public bool Available => IsSpawned && holder.Value == ulong.MaxValue &&
+        readonly NetworkVariable<bool> docked = new();
+        public bool InFlight { get; private set; }
+        public bool HeldBy(PickupInteractor player) => player && IsHeld && holder.Value == player.NetworkObjectId;
+        public Vector3 GameplayPosition => IsHeld && carrier ? carrier.GetHeldPose().position : transform.position;
+        public bool Available => !docked.Value && IsSpawned && holder.Value == ulong.MaxValue &&
                                  NetworkManager.ServerTime.Time >= availableAt.Value;
         [SerializeField] Transform visual;
         [SerializeField] string displayName;
@@ -19,6 +24,8 @@ namespace Howard.Interaction
         public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? fallbackName : displayName;
         public MeshRenderer[] OutlineRenderers => outlineRenderers;
         public bool IsHeld => IsSpawned && holder.Value != ulong.MaxValue;
+        PuzzleItem puzzle;
+        bool TraceCircle => puzzle && puzzle.kind == PuzzleKind.Circle && EnemyPuzzle.Active && EnemyPuzzle.Active.debugLogging;
         Rigidbody body;
         Collider[] shapes;
         float releaseRadius;
@@ -30,6 +37,7 @@ namespace Howard.Interaction
             if (fallbackName.Length == 0) fallbackName = "Item";
             if (outlineRenderers == null || outlineRenderers.Length == 0)
                 outlineRenderers = (visual ? visual : transform).GetComponentsInChildren<MeshRenderer>(true);
+            puzzle = GetComponent<PuzzleItem>();
             body = GetComponent<Rigidbody>();
             shapes = System.Array.FindAll(GetComponentsInChildren<Collider>(),
                 c => c.enabled && !c.isTrigger && c.attachedRigidbody == body);
@@ -38,18 +46,21 @@ namespace Howard.Interaction
 
         public override void OnNetworkSpawn()
         {
+            docked.OnValueChanged += OnDockChanged;
             holder.OnValueChanged += OnHolderChanged;
             ApplyPhysics();
         }
+
+        void OnDockChanged(bool previous, bool current) => ApplyPhysics();
 
         void OnHolderChanged(ulong previous, ulong current) => ApplyPhysics();
 
         void ApplyPhysics()
         {
-            bool loose = holder.Value == ulong.MaxValue;
+            bool loose = !docked.Value && holder.Value == ulong.MaxValue;
             body.isKinematic = !IsServer || !loose;
             foreach (var shape in shapes) shape.enabled = loose;
-            if (loose && visual != null) visual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            if (holder.Value == ulong.MaxValue && visual != null) visual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         }
 
         internal bool Take(PickupInteractor player)
@@ -65,8 +76,10 @@ namespace Howard.Interaction
                     : b.extents.magnitude;
                 releaseRadius = Mathf.Max(releaseRadius, Vector3.Distance(b.center, transform.position) + extent);
             }
+            InFlight = false;
             carrier = player;
             holder.Value = player.NetworkObjectId;
+            if (TraceCircle) Debug.Log($"[Server] MagicCircle #{NetworkObjectId} picked up by {player.name}.", this);
             return true;
         }
 
@@ -113,19 +126,54 @@ namespace Howard.Interaction
             return false;
         }
 
-        internal void Release(Vector3 velocity, float cooldown)
+        internal void Release(Vector3 velocity, float cooldown, bool thrown = false)
         {
             if (!IsSpawned || !IsServer || holder.Value == ulong.MaxValue) return;
             carrier = null;
+            InFlight = thrown;
             availableAt.Value = NetworkManager.ServerTime.Time + cooldown;
             holder.Value = ulong.MaxValue;
             body.linearVelocity = velocity;
             body.angularVelocity = Vector3.zero;
             body.WakeUp();
+            if (TraceCircle) Debug.Log($"[Server] MagicCircle #{NetworkObjectId} released at {body.position}, thrown={thrown}, velocity={velocity}.", this);
+        }
+
+        internal void Dock(Transform slot)
+        {
+            docked.Value = true;
+            carrier.Forget(this);
+            carrier = null;
+            holder.Value = ulong.MaxValue;
+            body.position = slot.position;
+            body.rotation = slot.rotation;
+            GetComponent<Unity.Netcode.Components.NetworkTransform>().Teleport(slot.position, slot.rotation, transform.localScale);
+        }
+
+        internal bool Retrieve(PickupInteractor player)
+        {
+            if (!IsServer || !docked.Value || player.Held) return false;
+            docked.Value = false;
+            availableAt.Value = 0;
+            return player.TakeItem(this);
+        }
+
+        void OnTriggerEnter(Collider other)
+        {
+            if (IsSpawned && IsServer && puzzle && other.GetComponentInParent<EnemyBrain>())
+                puzzle.Impact(other, InFlight);
+        }
+
+        void OnCollisionEnter(Collision collision)
+        {
+            if (!IsSpawned || !IsServer || !InFlight) return;
+            if (puzzle) puzzle.Impact(collision.collider, InFlight);
+            InFlight = false;
         }
 
         public override void OnNetworkDespawn()
         {
+            docked.OnValueChanged -= OnDockChanged;
             holder.OnValueChanged -= OnHolderChanged;
             if (carrier != null) carrier.Forget(this);
             carrier = null;

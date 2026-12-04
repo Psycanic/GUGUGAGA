@@ -8,34 +8,38 @@ namespace Howard.Interaction
     {
         [SerializeField] PickupInteractor parent, baby;
         [SerializeField] GameObject panel;
-        [SerializeField] TMP_Text itemNameLabel;
+        [SerializeField] TMP_Text itemNameLabel, actionLabel;
         [SerializeField] PickupTargetOutline outline;
+        [SerializeField, Min(100)] float stationPanelWidth = 470;
         string lastName;
+        RectTransform panelRect;
+        float pickupWidth;
+
+        void Awake()
+        {
+            panelRect = panel.GetComponent<RectTransform>();
+            pickupWidth = panelRect.sizeDelta.x;
+        }
 
         void LateUpdate()
         {
-            var source = parent;
+            var source = parent && (parent.LocalTarget || parent.Station) ? parent : baby;
             var target = source ? source.LocalTarget : null;
-            if (!target)
-            {
-                source = baby;
-                target = source ? source.LocalTarget : null;
-            }
-
-            ShowTarget(target, source ? source.ViewCamera : null);
-        }
-
-        void ShowTarget(PickupItem target, Camera view)
-        {
-            if (panel.activeSelf != (target != null)) panel.SetActive(target != null);
-            if (!target) return;
-            var displayName = target.DisplayName;
+            var station = source && source.isActiveAndEnabled && source.IsSpawned && source.IsOwner ? source.Station : null;
+            bool visible = target || station;
+            if (panel.activeSelf != visible) panel.SetActive(visible);
+            if (!visible) return;
+            float width = station ? stationPanelWidth : pickupWidth;
+            if (panelRect.sizeDelta.x != width)
+                panelRect.sizeDelta = new Vector2(width, panelRect.sizeDelta.y);
+            var displayName = station ? station.Label(source) : target.DisplayName;
             if (lastName != displayName)
             {
                 itemNameLabel.text = displayName;
                 lastName = displayName;
             }
-            outline.Draw(target, view);
+            actionLabel.text = station ? $"[{source.UseKeyLabel}] Use" : "[F] Pick Up";
+            outline.Draw(station ? station.renderers : target.OutlineRenderers, source.ViewCamera);
         }
 
         void OnDisable()
