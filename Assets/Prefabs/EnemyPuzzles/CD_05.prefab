@@ -279,3 +279,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Howard.Puzzles.PuzzleItem
   kind: 3
   discId: 5
+  music: {fileID: 8300000, guid: b18ceb2140e1f4c8492919023825f999, type: 3}

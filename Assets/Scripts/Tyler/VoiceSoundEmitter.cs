@@ -23,6 +23,6 @@ public class VoiceSoundEmitter : NetworkBehaviour
             return;
 
         m_NextEmit = Time.time + emitInterval;
-        SoundBus.Emit(transform.position, radius, Mathf.Max(soundDuration, emitInterval * 1.5f));
+        SoundBus.Emit(transform.position, radius, Mathf.Max(soundDuration, emitInterval * 1.5f), SoundBus.NoiseType.Voice);
     }
 }

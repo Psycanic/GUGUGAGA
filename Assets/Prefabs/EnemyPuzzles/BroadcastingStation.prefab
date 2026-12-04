@@ -193,5 +193,6 @@ MonoBehaviour:
   speaker: {fileID: 0}
   correctClip: {fileID: 0}
   incorrectClip: {fileID: 0}
+  lullabyClip: {fileID: 8300000, guid: b2fdd0c6ca6994cb6b09b7f5e5a4d1ae, type: 3}
   renderers:
   - {fileID: 185591244760683285}

@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using Howard.Interaction;
+using Howard.Progression;
 using Unity.Netcode;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -60,8 +61,20 @@ namespace Howard.Puzzles
             d.debugLogging = true;
             var local = FindObjectsByType<PickupInteractor>(FindObjectsSortMode.None).Single(p=>p.IsOwner);
             Debug.Log("Assigned local role: "+local.name);
+            yield return new WaitForSeconds(.25f);
+            Check(FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(l=>l.enabled)==1,"one local listener");
+            var mix = FindFirstObjectByType<Howard.Audio.AudioManager>().mixer;
+            foreach (var group in new[]{"Master","Music","SFX","Ambient","Voice"})
+            {
+                Check(mix.GetFloat(group,out float previous) && mix.SetFloat(group,-9) &&
+                    mix.GetFloat(group,out float actual) && Mathf.Abs(actual+9)<.01f,"mixer volume "+group);
+                mix.SetFloat(group,previous);
+            }
+            var earSequence = d.ear.GetComponent<EnemySequence>();
             var tester = FindObjectsByType<PuzzleStation>(FindObjectsSortMode.None).Single(s=>s.kind==StationKind.Tester);
             var broadcast = FindObjectsByType<PuzzleStation>(FindObjectsSortMode.None).Single(s=>s.kind==StationKind.Broadcast);
+            // Exercise an assigned ritual clip in one session and empty audio slots in the other.
+            if (parentHost) d.book.ritualClip = tester.lullabyClip;
             var remote = FindObjectsByType<PickupInteractor>(FindObjectsSortMode.None).Single(p=>p.OwnerClientId != NetworkManager.ServerClientId);
             yield return new WaitForSeconds(1);
             var aim = new Vector2(0, 32);
@@ -84,10 +97,18 @@ namespace Howard.Puzzles
                     var made = FindObjectsByType<PuzzleItem>(FindObjectsSortMode.None).Single(i=>i.kind==PuzzleKind.Circle && i!=d.practiceCircle);
                     yield return OwnerThrow(local,made.GetComponent<PickupItem>());
                 }
+                yield return new WaitUntil(()=>d.hand.GetComponent<EnemySequence>().Phase==EnemyPhase.Dying);
+                Check(d.hand.IsSpawned,"client sees Hand dying before removal");
                 yield return new WaitUntil(()=>!d.hand.gameObject.activeSelf);
                 Check(!d.hand.IsSpawned,"client sees defeated Hand");
+                yield return new WaitUntil(()=>broadcast.speaker.clip == broadcast.lullabyClip);
+                Check(broadcast.speaker.spatialBlend==1,"client resolves the correct broadcast track on its spatial source");
+                yield return new WaitUntil(()=>earSequence.Phase==EnemyPhase.Sleeping);
+                Check(d.ear.IsSpawned,"client sees sleeping Ear");
                 yield return new WaitUntil(()=>broadcast.Prompt=="Broadcast Complete" && !d.ear.gameObject.activeSelf);
-                Check(!d.ear.IsSpawned,"client sees completed broadcast and defeated Ear");
+                Check(!d.ear.IsSpawned,"client sees finished Ear");
+                yield return new WaitUntil(()=>d.escape.Complete.Value);
+                Check(d.escape.Collected.Value==2,"client sees shared escape progress");
             }
             else
             {
@@ -121,6 +142,19 @@ namespace Howard.Puzzles
                 Check(baby.TakeItem(pen),"Baby picks up pen");
                 yield return null;
                 Check(d.CanCraft(parent),"held paper and teammate's pen qualify");
+                if (parentHost)
+                {
+                    d.book.duration = .7f;
+                    d.book.Use(parent);
+                    yield return new WaitForSeconds(.15f);
+                    Check(d.book.speaker.clip==d.book.ritualClip && paper.IsSpawned,"ritual starts at the book before consumption");
+                    pen.Release(Vector3.zero,0);
+                    baby.Forget(pen);
+                    pen.GetComponent<Rigidbody>().position = parent.transform.position+Vector3.right*7;
+                    yield return new WaitForSeconds(.15f);
+                    Check(!d.book.speaker.isPlaying && paper.IsSpawned,"removing a material cancels ritual playback");
+                    Check(baby.TakeItem(pen),"recover material after cancellation");
+                }
                 d.book.duration = .2f;
                 d.book.Use(parent);
                 d.book.Use(baby);
@@ -141,6 +175,10 @@ namespace Howard.Puzzles
                 if (parentHost) yield return OwnerThrow(parent,made);
                 yield return new WaitUntil(()=>!d.hand.IsSpawned);
                 Check(!d.hand.gameObject.activeSelf,"crafted projectile defeated Hand");
+                var tool = FindObjectsByType<PuzzleItem>(FindObjectsSortMode.None).Single(i=>i.kind==PuzzleKind.Finisher).GetComponent<PickupItem>();
+                d.ear.Agent.isStopped=true;
+                yield return Shoot(parent,tool,d.ear);
+                Check(earSequence.Phase==EnemyPhase.Alive,"finishing item cannot defeat awake Ear");
                 var correct = d.discs.Single(i=>d.Correct(i));
                 tester.duration = broadcast.duration = .2f;
                 foreach (var disc in new[]{d.discs.First(i=>i!=correct),correct})
@@ -150,7 +188,10 @@ namespace Howard.Puzzles
                     tester.Use(parent);
                     tester.Use(parent);
                     Check(tester.Prompt=="Testing CD…","no result before test finishes");
-                    yield return new WaitForSeconds(.4f);
+                    yield return new WaitForSeconds(.08f);
+                    var expected = disc==correct ? tester.lullabyClip : disc.music;
+                    Check(expected && tester.speaker.clip==expected && tester.speaker.spatialBlend==1,"selected track assigned to spatial tester");
+                    yield return new WaitForSeconds(.32f);
                     Check(tester.Prompt.StartsWith(disc==correct ? "Lullaby Detected" : "Not a Lullaby"),"identification result");
                     tester.Use(parent);
                     Check(parent.Held==item,"retrieved original CD");
@@ -165,7 +206,34 @@ namespace Howard.Puzzles
                         parent.Forget(item);
                     }
                 }
-                Check(!d.ear.IsSpawned && !d.ear.gameObject.activeSelf,"broadcast defeated Ear");
+                Check(d.ear.IsSpawned && earSequence.Phase==EnemyPhase.Sleeping && !d.ear.Agent.enabled,"broadcast sleeps Ear and stops AI");
+                var wrong = d.practiceCircle.GetComponent<PickupItem>();
+                yield return Shoot(parent,wrong,d.ear);
+                Check(earSequence.Phase==EnemyPhase.Sleeping,"ordinary finishing hit rejected");
+                yield return Shoot(parent,tool,d.ear);
+                Check(d.ear.IsSpawned && earSequence.Phase==EnemyPhase.Dying,"legitimate finishing throw starts death");
+                yield return new WaitUntil(()=>!d.ear.IsSpawned);
+                var fragments = FindObjectsByType<PuzzleItem>(FindObjectsSortMode.None).Where(i=>i.kind==PuzzleKind.Fragment).ToArray();
+                Check(fragments.Length==2 && !d.escape.Unlocked,"one world fragment per enemy, exit locked");
+                Check(parent.TakeItem(fragments[0].GetComponent<PickupItem>()) && !parent.Held && !d.escape.Unlocked,"fragment shared without being held");
+                pen.Release(Vector3.zero,0);
+                baby.Forget(pen);
+                Check(baby.TakeItem(fragments[1].GetComponent<PickupItem>()) && d.escape.Unlocked && !d.escape.Complete.Value,"second player unlocks shared exit");
+                Check(baby.TakeItem(pen),"pen remains reusable");
+                // Move the test volume to the assigned pair; production checks both character positions.
+                var size=d.escape.zone.size;
+                var center=d.escape.zone.center;
+                d.escape.zone.transform.position=parent.transform.position;
+                d.escape.zone.center=Vector3.zero;
+                d.escape.zone.size=Vector3.one*.1f;
+                Physics.SyncTransforms();
+                yield return new WaitForSeconds(.12f);
+                Check(!d.escape.Complete.Value,"one character inside an unlocked exit cannot escape alone");
+                d.escape.zone.size=size;
+                d.escape.zone.center=center;
+                Physics.SyncTransforms();
+                yield return new WaitUntil(()=>d.escape.Complete.Value);
+                Check(true,"both assigned players inside completes escape");
                 yield return new WaitUntil(()=>nm.ConnectedClientsIds.Count==1);
                 yield return new WaitForSeconds(.65f);
                 Check(pen.IsSpawned && !pen.IsHeld,"reusable material released after disconnect");
@@ -174,6 +242,16 @@ namespace Howard.Puzzles
             nm.Shutdown();
             yield return new WaitForSeconds(.4f);
             Application.Quit(0);
+        }
+
+        static IEnumerator Shoot(PickupInteractor player, PickupItem item, EnemyBrain enemy)
+        {
+            Check(player.TakeItem(item),"pickup finishing test projectile");
+            Vector3 point = enemy.transform.position + Vector3.up*2 - Vector3.forward*2.2f;
+            Check(item.TryPlaceForRelease(point,new Pose(point+Vector3.forward*.3f,Quaternion.identity)),"clear physical release near Ear");
+            item.Release(Vector3.forward*7,0,true);
+            player.Forget(item);
+            yield return new WaitForSeconds(.5f);
         }
 
         static IEnumerator OwnerThrow(PickupInteractor owner, PickupItem circle)

@@ -11,6 +11,8 @@ namespace Howard.Puzzles
     {
         public static EnemyPuzzle Active { get; private set; }
         public EnemyBrain hand, ear;
+        public Howard.Progression.EscapeProgress escape;
+        public PuzzleKind finishingKind = PuzzleKind.Finisher;
         public PuzzleStation book;
         public PuzzleItem paper, pen, practiceCircle;
         public NetworkObject circlePrefab;
@@ -58,13 +60,6 @@ namespace Howard.Puzzles
         }
 
         internal bool Correct(PuzzleItem disc) => disc && disc == lullaby;
-
-        internal void Defeat(EnemyBrain enemy)
-        {
-            if (!IsServer || !enemy || !enemy.IsSpawned || (enemy != hand && enemy != ear)) return;
-            if (debugLogging) Debug.Log($"Puzzle defeated {enemy.name}", this);
-            enemy.NetworkObject.Despawn(false);
-        }
 
         internal RitualStep NextStep(PickupInteractor player)
         {

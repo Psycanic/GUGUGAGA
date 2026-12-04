@@ -1,4 +1,5 @@
 using Unity.Netcode;
+using Howard.Progression;
 using Howard.Puzzles;
 using UnityEngine;
 
@@ -77,6 +78,7 @@ namespace Howard.Interaction
                 releaseRadius = Mathf.Max(releaseRadius, Vector3.Distance(b.center, transform.position) + extent);
             }
             InFlight = false;
+            if (EnemyPuzzle.Active) EnemyPuzzle.Active.escape.ItemCue(EscapeProgress.Cue.Pickup,player.GetHeldPose().position);
             carrier = player;
             holder.Value = player.NetworkObjectId;
             if (TraceCircle) Debug.Log($"[Server] MagicCircle #{NetworkObjectId} picked up by {player.name}.", this);
@@ -136,6 +138,7 @@ namespace Howard.Interaction
             body.linearVelocity = velocity;
             body.angularVelocity = Vector3.zero;
             body.WakeUp();
+            if (thrown && EnemyPuzzle.Active) EnemyPuzzle.Active.escape.ItemCue(EscapeProgress.Cue.Throw,body.position);
             if (TraceCircle) Debug.Log($"[Server] MagicCircle #{NetworkObjectId} released at {body.position}, thrown={thrown}, velocity={velocity}.", this);
         }
 
@@ -167,6 +170,7 @@ namespace Howard.Interaction
         void OnCollisionEnter(Collision collision)
         {
             if (!IsSpawned || !IsServer || !InFlight) return;
+            if (EnemyPuzzle.Active) EnemyPuzzle.Active.escape.ItemCue(EscapeProgress.Cue.Impact,body.position);
             if (puzzle) puzzle.Impact(collision.collider, InFlight);
             InFlight = false;
         }
