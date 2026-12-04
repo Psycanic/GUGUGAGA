@@ -14,6 +14,9 @@ GameObject:
   - component: {fileID: 2176934905572588088}
   - component: {fileID: 5827621033044713773}
   - component: {fileID: 7664194134148916881}
+  - component: {fileID: 3202248818656918328}
+  - component: {fileID: 203128035243296217}
+  - component: {fileID: 1847203290701709804}
   m_Layer: 0
   m_Name: HandEnemy
   m_TagString: Untagged
@@ -72,8 +75,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 63714741
-  InScenePlacedSourceGlobalObjectIdHash: 4107056331
+  GlobalObjectIdHash: 1020687381
+  InScenePlacedSourceGlobalObjectIdHash: 63714741
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
@@ -162,6 +165,55 @@ MonoBehaviour:
   wanderRadius: 8
   destinationSnapDistance: 1.5
   wanderSampleAttempts: 10
+--- !u!136 &3202248818656918328
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2818168574209295666}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 1
+  m_Height: 7.4
+  m_Direction: 1
+  m_Center: {x: 0, y: 3.7, z: 0}
+--- !u!114 &203128035243296217
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2818168574209295666}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 311bb0cbc1c7e46d991faaf5b477fb1c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Howard.Puzzles.PuzzleVanish
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &1847203290701709804
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2818168574209295666}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b9a2c7d4e5f4a1b8c3d0e6f2a7b9154, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HoldingRule
+  detectionRadius: 30
 --- !u!1 &3792481210698670999
 GameObject:
   m_ObjectHideFlags: 0

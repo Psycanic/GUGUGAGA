@@ -7230,11 +7230,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Howard.Puzzles.PuzzleVanish
   ShowTopMostFoldoutHeaderGroup: 1
---- !u!1 &1724849703 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 835143256895220831, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
-  m_PrefabInstance: {fileID: 2030875039}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1796989963 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7570156629430143405, guid: 8d1e4ecb2b7404a31a77cdf1b2f0de1f, type: 3}
@@ -7379,7 +7374,7 @@ CharacterController:
     m_Bits: 0
   m_LayerOverridePriority: 0
   m_ProvidesContacts: 0
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 3
   m_Height: 2
   m_Radius: 0.5
@@ -7753,10 +7748,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 265656470441232393, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
-      propertyPath: m_Sprite
-      value: 
-      objectReference: {fileID: -9134727984297833332, guid: 50a514ac6c33ad74ead1095e71d8df82, type: 3}
     - target: {fileID: 835143256895220831, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
       propertyPath: m_Name
       value: HearingEnemy
@@ -7768,10 +7759,6 @@ PrefabInstance:
     - target: {fileID: 3729377283579281810, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
       propertyPath: GlobalObjectIdHash
       value: 1618137410
-      objectReference: {fileID: 0}
-    - target: {fileID: 5366194307180785416, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
-      propertyPath: movementThreshold
-      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6465445623221127020, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7816,35 +7803,19 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 835143256895220831, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 2030875047}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
 --- !u!114 &2030875040 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 5104703494656577532, guid: 47c1eefd3b31c40bea35ca5f389e3640, type: 3}
   m_PrefabInstance: {fileID: 2030875039}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1724849703}
+  m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: df0c55c52ea5f4e04a2814b69f692a4e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBrain
---- !u!114 &2030875047
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1724849703}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 311bb0cbc1c7e46d991faaf5b477fb1c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Howard.Puzzles.PuzzleVanish
-  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &2057119283
 GameObject:
   m_ObjectHideFlags: 0
@@ -8068,21 +8039,9 @@ PrefabInstance:
       propertyPath: GlobalObjectIdHash
       value: 1020687381
       objectReference: {fileID: 0}
-    - target: {fileID: 2254697973193697535, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
-      propertyPath: InScenePlacedSourceGlobalObjectIdHash
-      value: 63714741
-      objectReference: {fileID: 0}
     - target: {fileID: 2818168574209295666, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
       propertyPath: m_Name
       value: HandEnemy
-      objectReference: {fileID: 0}
-    - target: {fileID: 3397101814477775204, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
-      propertyPath: m_Sprite
-      value: 
-      objectReference: {fileID: 6451938764504602941, guid: e7611cf7df0ba62488ac8913f0307a74, type: 3}
-    - target: {fileID: 7418464839583696485, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
-      propertyPath: movementThreshold
-      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8445027433221221889, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
       propertyPath: m_LocalPosition.x
@@ -8127,66 +8086,19 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 2818168574209295666, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1466931368722803529}
-    - targetCorrespondingSourceObject: {fileID: 2818168574209295666, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1466931368722803535}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
 --- !u!114 &1466931368722803527 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 7664194134148916881, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
   m_PrefabInstance: {fileID: 1466931368722803526}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1466931368722803528}
+  m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: df0c55c52ea5f4e04a2814b69f692a4e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBrain
---- !u!1 &1466931368722803528 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 2818168574209295666, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
-  m_PrefabInstance: {fileID: 1466931368722803526}
-  m_PrefabAsset: {fileID: 0}
---- !u!136 &1466931368722803529
-CapsuleCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1466931368722803528}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 1
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 2
-  m_Radius: 1
-  m_Height: 7.4
-  m_Direction: 1
-  m_Center: {x: 0, y: 3.7, z: 0}
---- !u!114 &1466931368722803535
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1466931368722803528}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 311bb0cbc1c7e46d991faaf5b477fb1c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Howard.Puzzles.PuzzleVanish
-  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
