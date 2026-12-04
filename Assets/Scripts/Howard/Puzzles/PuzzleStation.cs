@@ -13,7 +13,9 @@ namespace Howard.Puzzles
         public Transform slot;
         [Min(0)] public float duration = 3;
         public bool enableTemporaryPuzzleFeedback = true;
-        public AudioSource speaker;
+        public AudioSource speaker, insertionSource;
+        public AudioClip insertionClip, alternateTrack;
+        readonly NetworkVariable<bool> useAlternate = new();
         public AudioClip correctClip, incorrectClip, ritualClip, lullabyClip;
         readonly NetworkVariable<int> playingDisc = new();
         readonly NetworkVariable<double> playbackStart = new();
@@ -78,9 +80,11 @@ namespace Howard.Puzzles
                     if (!item || !item.TryGetComponent<PuzzleItem>(out var disc) || disc.kind != PuzzleKind.Disc) return;
                     playingDisc.Value = disc.discId;
                     useLullabyClip.Value = EnemyPuzzle.Active.Correct(disc);
+                    useAlternate.Value = EnemyPuzzle.Active.Alternate(disc);
                     inserted = item;
                     item.Dock(slot);
                     phase.Value = StationPhase.Loaded;
+                    InsertSoundRpc();
                     break;
                 case StationPhase.Loaded:
                     playbackStart.Value = NetworkManager.ServerTime.Time;
@@ -96,6 +100,20 @@ namespace Howard.Puzzles
                 default: return;
             }
             revision.Value++;
+        }
+
+#if HOWARD_PUZZLE_CHECKS
+        internal int insertSounds;
+#endif
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        void InsertSoundRpc()
+        {
+            if (!insertionSource || !insertionClip) return;
+            insertionSource.PlayOneShot(insertionClip);
+#if HOWARD_PUZZLE_CHECKS
+            if (insertionClip.name == "cdPutIn" && insertionSource.spatialBlend == 1 &&
+                insertionSource.outputAudioMixerGroup.name == "SFX") insertSounds++;
+#endif
         }
 
         void Update()
@@ -152,7 +170,7 @@ namespace Howard.Puzzles
             if (!crafting.Value)
             {
                 var disc = System.Array.Find(EnemyPuzzle.Active.discs, d => d && d.discId == playingDisc.Value);
-                clip = useLullabyClip.Value && lullabyClip ? lullabyClip : disc ? disc.music : null;
+                clip = useLullabyClip.Value && lullabyClip ? lullabyClip : useAlternate.Value && alternateTrack ? alternateTrack : disc ? disc.music : null;
             }
             if (!clip) return;
             float offset = (float)(NetworkManager.ServerTime.Time-lastStart) * speaker.pitch;

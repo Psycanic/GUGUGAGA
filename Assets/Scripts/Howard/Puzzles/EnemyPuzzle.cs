@@ -23,7 +23,7 @@ namespace Howard.Puzzles
         public Color[] discColors;
         public bool debugLogging;
         public readonly NetworkVariable<bool> Knowledge = new();
-        PuzzleItem lullaby;
+        PuzzleItem lullaby, alternate;
         bool initialize;
 
         public override void OnNetworkSpawn()
@@ -54,11 +54,16 @@ namespace Howard.Puzzles
                     options.Add(disc);
                 else disc.GetComponent<NetworkObject>().Despawn(false);
             }
-            if (options.Count > 0) lullaby = options[Random.Range(0, options.Count)];
+            if (options.Count > 0)
+            {
+                lullaby = options[Random.Range(0, options.Count)];
+                alternate = options.Find(d => d != lullaby);
+            }
             if (!includePracticeCircle && practiceCircle && practiceCircle.GetComponent<NetworkObject>().IsSpawned)
                 practiceCircle.GetComponent<NetworkObject>().Despawn(false);
         }
 
+        internal bool Alternate(PuzzleItem disc) => disc && disc == alternate;
         internal bool Correct(PuzzleItem disc) => disc && disc == lullaby;
 
         internal RitualStep NextStep(PickupInteractor player)

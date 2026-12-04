@@ -13,6 +13,15 @@ namespace Howard.Progression
         public NetworkObject fragmentPrefab;
         public Transform visual;
         public Animator animator;
+        public AnimationClip deathClip;
+        public string deathState;
+        public AudioClip angry, investigationWarning, teleport;
+        public bool debugLogging;
+#if HOWARD_PUZZLE_CHECKS
+        internal int warningStarts, angryStarts;
+#endif
+        EnemyBrain brain;
+        EnemyStateId observed;
         public string sleepTrigger, deathTrigger;
         [Min(.1f)] public float duration = 2;
         [Min(0)] public float dropTime = 1, deathSoundTime;
@@ -27,6 +36,7 @@ namespace Howard.Progression
 
         void Awake()
         {
+            brain = GetComponent<EnemyBrain>();
             sprite = visual.GetComponent<SpriteRenderer>();
             initialScale = visual.localScale;
             initialPosition = visual.localPosition;
@@ -43,12 +53,26 @@ namespace Howard.Progression
 
         public override void OnNetworkSpawn()
         {
+            observed = brain.CurrentState;
             phase.OnValueChanged += Animate;
             Animate(EnemyPhase.Alive, Phase);
         }
 
         void Animate(EnemyPhase old, EnemyPhase next)
         {
+            if (next != EnemyPhase.Alive)
+            {
+                emitter.GetComponent<AudioSource>().Stop();
+                if (debugLogging) Debug.Log($"{name} entered {next} at server time {started.Value:F2}.", this);
+            }
+            if (next == EnemyPhase.Dying && deathClip && animator && animator.HasState(0,Animator.StringToHash(deathState)))
+            {
+                visual.localScale = initialScale;
+                visual.localPosition = initialPosition;
+                usingAnimator = true;
+                animator.speed = 0;
+                return;
+            }
             string trigger = next == EnemyPhase.Sleeping ? sleepTrigger : next == EnemyPhase.Dying ? deathTrigger : null;
             usingAnimator = animator && animator.runtimeAnimatorController && !string.IsNullOrEmpty(trigger) &&
                 System.Array.Exists(animator.parameters,p => p.type == AnimatorControllerParameterType.Trigger && p.name == trigger);
@@ -57,7 +81,30 @@ namespace Howard.Progression
 
         void LateUpdate()
         {
-            if (!IsSpawned || Phase == EnemyPhase.Alive) return;
+            if (!IsSpawned) return;
+            if (Phase == EnemyPhase.Alive)
+            {
+                if (observed == brain.CurrentState) return;
+                observed = brain.CurrentState;
+                var source = emitter.GetComponent<AudioSource>();
+                source.Stop();
+                AudioClip cue = observed switch
+                {
+                    EnemyStateId.Chase => angry,
+                    EnemyStateId.Investigate => investigationWarning,
+                    _ => null
+                };
+                if (cue)
+                {
+                    emitter.Play(cue);
+                    if (debugLogging) Debug.Log($"{name} entered {observed}, playing {cue.name}.", this);
+#if HOWARD_PUZZLE_CHECKS
+                    if (observed == EnemyStateId.Chase) angryStarts++;
+                    if (observed == EnemyStateId.Investigate) warningStarts++;
+#endif
+                }
+                return;
+            }
             if (sprite) sprite.enabled = true; // Both roles witness sleep and death.
             double now = NetworkManager.ServerTime.Time;
             float elapsed = (float)(now - started.Value);
@@ -71,10 +118,16 @@ namespace Howard.Progression
                 if (sleeping) initialDyingHeight = factor;
             }
             if (sleeping) return;
+            if (usingAnimator && deathClip && animator.speed == 0)
+            {
+                // These authored clips loop. Sample the state against server time and hold its final frame.
+                animator.Play(deathState,0,Mathf.Clamp(elapsed/deathClip.length,0,.99999f));
+                animator.Update(0);
+            }
             if (!playedSound && elapsed >= Mathf.Clamp(deathSoundTime,0,duration))
             {
                 playedSound = true;
-                if (emitter) emitter.Play(emitter.death);
+                if (Howard.Puzzles.EnemyPuzzle.Active) Howard.Puzzles.EnemyPuzzle.Active.escape.PlayAt(emitter.death,transform.position,emitter.GetComponent<AudioSource>());
             }
             if (!IsServer) return;
             if (!dropped && elapsed >= Mathf.Clamp(dropTime,0,duration) && now >= retryAt)
@@ -82,7 +135,7 @@ namespace Howard.Progression
                 dropped = DropFragment();
                 retryAt = now + .5;
             }
-            if (dropped && elapsed >= duration) NetworkObject.Despawn(false);
+            if (dropped && elapsed >= Mathf.Max(duration,deathClip ? deathClip.length : 0)) NetworkObject.Despawn(false);
         }
         float initialDyingHeight = 1;
 

@@ -32,6 +32,12 @@ namespace Howard.Progression
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         void PlayItemRpc(Cue cue, Vector3 point)
         {
+            PlayAt(Clip(cue),point);
+        }
+        internal void PlayAt(AudioClip clip, Vector3 point, AudioSource settings = null)
+        {
+            if (!clip) return;
+            if (!settings) settings = itemSounds.GetComponent<AudioSource>();
             var free = itemVoices.Find(v => !v.GetComponent<AudioSource>().isPlaying);
             if (!free)
             {
@@ -40,7 +46,20 @@ namespace Howard.Progression
                 itemVoices.Add(free);
             }
             free.transform.position = point;
-            free.Play(Clip(cue));
+            var source = free.GetComponent<AudioSource>();
+            source.outputAudioMixerGroup = settings.outputAudioMixerGroup;
+            source.volume = settings.volume;
+            source.pitch = settings.pitch;
+            source.spatialBlend = settings.spatialBlend;
+            source.minDistance = settings.minDistance;
+            source.maxDistance = settings.maxDistance;
+            source.rolloffMode = settings.rolloffMode;
+            if (source.rolloffMode == AudioRolloffMode.Custom)
+                source.SetCustomCurve(AudioSourceCurveType.CustomRolloff,settings.GetCustomCurve(AudioSourceCurveType.CustomRolloff));
+            source.PlayOneShot(clip);
+#if HOWARD_PUZZLE_CHECKS
+            Debug.Log($"Spatial cue {clip.name} at {point}");
+#endif
         }
         public readonly NetworkVariable<int> Collected = new();
         public readonly NetworkVariable<bool> Complete = new();
