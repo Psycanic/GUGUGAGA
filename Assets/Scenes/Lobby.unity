@@ -4329,7 +4329,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VoiceChatController
   parentVoiceFilter: {fileID: 0}
-  babyVoiceFilter: {fileID: 11400000, guid: 104b6faaa4f7846c2a128ee147aadaef, type: 2}
+  babyVoiceFilter: {fileID: 11400000, guid: 4c82eaf1d1969447c81914842f5938a3, type: 2}
 --- !u!4 &1963471097
 Transform:
   m_ObjectHideFlags: 0
