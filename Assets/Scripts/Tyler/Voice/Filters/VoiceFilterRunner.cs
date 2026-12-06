@@ -6,6 +6,8 @@ public sealed class VoiceFilterRunner : MonoBehaviour
 {
     volatile VoiceFilter m_Filter;
 
+    void OnEnable() => Howard.Audio.AudioManager.RouteVoice(GetComponent<AudioSource>());
+
     /// <summary>Swaps filters without blocking the audio callback.</summary>
     public void SetFilter(VoiceFilter filter) => m_Filter = filter;
 

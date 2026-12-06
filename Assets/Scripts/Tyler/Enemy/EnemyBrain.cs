@@ -70,7 +70,9 @@ public class EnemyBrain : NetworkBehaviour
         SetState(EnemyStateId.Wander);
     }
 
-    public override void OnNetworkDespawn()
+    public override void OnNetworkDespawn() => SuspendAI();
+
+    internal void SuspendAI()
     {
         m_Ready = false;
         m_CurrentState?.Exit();

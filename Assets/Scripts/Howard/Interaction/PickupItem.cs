@@ -1,4 +1,5 @@
 using Unity.Netcode;
+using Howard.Progression;
 using Howard.Puzzles;
 using UnityEngine;
 
@@ -25,6 +26,10 @@ namespace Howard.Interaction
         public MeshRenderer[] OutlineRenderers => outlineRenderers;
         public bool IsHeld => IsSpawned && holder.Value != ulong.MaxValue;
         PuzzleItem puzzle;
+        Howard.Audio.PickupAudioOverride specialAudio;
+        [SerializeField, Min(0)] float minimumImpactSpeed = .8f, impactCooldown = .25f;
+        bool impactPending;
+        double nextImpact;
         bool TraceCircle => puzzle && puzzle.kind == PuzzleKind.Circle && EnemyPuzzle.Active && EnemyPuzzle.Active.debugLogging;
         Rigidbody body;
         Collider[] shapes;
@@ -38,6 +43,7 @@ namespace Howard.Interaction
             if (outlineRenderers == null || outlineRenderers.Length == 0)
                 outlineRenderers = (visual ? visual : transform).GetComponentsInChildren<MeshRenderer>(true);
             puzzle = GetComponent<PuzzleItem>();
+            specialAudio = GetComponent<Howard.Audio.PickupAudioOverride>();
             body = GetComponent<Rigidbody>();
             shapes = System.Array.FindAll(GetComponentsInChildren<Collider>(),
                 c => c.enabled && !c.isTrigger && c.attachedRigidbody == body);
@@ -77,6 +83,9 @@ namespace Howard.Interaction
                 releaseRadius = Mathf.Max(releaseRadius, Vector3.Distance(b.center, transform.position) + extent);
             }
             InFlight = false;
+            impactPending = false;
+            if (specialAudio) specialAudio.Cue(false,player.GetHeldPose().position);
+            else if (EnemyPuzzle.Active) EnemyPuzzle.Active.escape.ItemCue(EscapeProgress.Cue.Pickup,player.GetHeldPose().position);
             carrier = player;
             holder.Value = player.NetworkObjectId;
             if (TraceCircle) Debug.Log($"[Server] MagicCircle #{NetworkObjectId} picked up by {player.name}.", this);
@@ -131,11 +140,13 @@ namespace Howard.Interaction
             if (!IsSpawned || !IsServer || holder.Value == ulong.MaxValue) return;
             carrier = null;
             InFlight = thrown;
+            impactPending = thrown || !specialAudio;
             availableAt.Value = NetworkManager.ServerTime.Time + cooldown;
             holder.Value = ulong.MaxValue;
             body.linearVelocity = velocity;
             body.angularVelocity = Vector3.zero;
             body.WakeUp();
+            if (thrown && !specialAudio && EnemyPuzzle.Active) EnemyPuzzle.Active.escape.ItemCue(EscapeProgress.Cue.Throw,body.position);
             if (TraceCircle) Debug.Log($"[Server] MagicCircle #{NetworkObjectId} released at {body.position}, thrown={thrown}, velocity={velocity}.", this);
         }
 
@@ -166,7 +177,17 @@ namespace Howard.Interaction
 
         void OnCollisionEnter(Collision collision)
         {
-            if (!IsSpawned || !IsServer || !InFlight) return;
+            if (!IsSpawned || !IsServer) return;
+            if (impactPending && collision.contactCount > 0 && collision.relativeVelocity.sqrMagnitude >= minimumImpactSpeed * minimumImpactSpeed &&
+                NetworkManager.ServerTime.Time >= nextImpact)
+            {
+                impactPending = false;
+                nextImpact = NetworkManager.ServerTime.Time + impactCooldown;
+                var point = collision.GetContact(0).point;
+                if (specialAudio) specialAudio.Cue(true,point);
+                else if (EnemyPuzzle.Active) EnemyPuzzle.Active.escape.ItemCue(EscapeProgress.Cue.Impact,point);
+            }
+            if (!InFlight) return;
             if (puzzle) puzzle.Impact(collision.collider, InFlight);
             InFlight = false;
         }

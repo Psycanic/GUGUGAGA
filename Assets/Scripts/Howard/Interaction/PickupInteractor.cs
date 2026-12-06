@@ -175,7 +175,14 @@ namespace Howard.Interaction
 
         internal bool TakeItem(PickupItem item)
         {
-            if (held || !item || !item.Take(this)) return false;
+            if (!IsServer || held || !item || !item.Available) return false;
+            if (item.TryGetComponent<PuzzleItem>(out var quest) && quest.kind == PuzzleKind.Fragment)
+            {
+                if (!EnemyPuzzle.Active) return false;
+                EnemyPuzzle.Active.escape.Collect(item);
+                return true;
+            }
+            if (!item.Take(this)) return false;
             held = item;
             signals.SetHoldingServer(true);
             return true;

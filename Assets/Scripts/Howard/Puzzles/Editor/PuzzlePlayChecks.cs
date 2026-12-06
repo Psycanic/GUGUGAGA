@@ -59,7 +59,7 @@ namespace Howard.Puzzles.Editor
                     Invoke(player,"Release",Vector3.zero,false);
                 }
             }
-            Expect(!d.ear || !d.ear.IsSpawned,"correct broadcast despawns ear");
+            Expect(d.ear.IsSpawned && d.ear.GetComponent<Howard.Progression.EnemySequence>().Phase == Howard.Progression.EnemyPhase.Sleeping,"correct broadcast sleeps ear");
             var hand = d.hand;
             hand.Agent.isStopped = true;
             var items = Object.FindObjectsByType<PuzzleItem>(FindObjectsSortMode.None);
@@ -78,7 +78,8 @@ namespace Howard.Puzzles.Editor
                 yield return new WaitForSeconds(.5f);
                 if (kind == PuzzleKind.Pen) Expect(hand && hand.IsSpawned,"ordinary projectile preserves Hand");
             }
-            Expect(!hand || !hand.IsSpawned,"thrown MagicCircle despawns Hand");
+            yield return new WaitForSeconds(hand.GetComponent<Howard.Progression.EnemySequence>().duration);
+            Expect(!hand || !hand.IsSpawned,"thrown MagicCircle completes Hand death sequence");
             Debug.Log("DIRECT PUZZLE CHECKS COMPLETE");
         }
     }

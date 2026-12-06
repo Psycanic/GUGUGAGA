@@ -11,6 +11,8 @@ namespace Howard.Puzzles
     {
         public static EnemyPuzzle Active { get; private set; }
         public EnemyBrain hand, ear;
+        public Howard.Progression.EscapeProgress escape;
+        public PuzzleKind finishingKind = PuzzleKind.Finisher;
         public PuzzleStation book;
         public PuzzleItem paper, pen, practiceCircle;
         public NetworkObject circlePrefab;
@@ -21,7 +23,7 @@ namespace Howard.Puzzles
         public Color[] discColors;
         public bool debugLogging;
         public readonly NetworkVariable<bool> Knowledge = new();
-        PuzzleItem lullaby;
+        PuzzleItem lullaby, alternate;
         bool initialize;
 
         public override void OnNetworkSpawn()
@@ -52,19 +54,17 @@ namespace Howard.Puzzles
                     options.Add(disc);
                 else disc.GetComponent<NetworkObject>().Despawn(false);
             }
-            if (options.Count > 0) lullaby = options[Random.Range(0, options.Count)];
+            if (options.Count > 0)
+            {
+                lullaby = options[Random.Range(0, options.Count)];
+                alternate = options.Find(d => d != lullaby);
+            }
             if (!includePracticeCircle && practiceCircle && practiceCircle.GetComponent<NetworkObject>().IsSpawned)
                 practiceCircle.GetComponent<NetworkObject>().Despawn(false);
         }
 
+        internal bool Alternate(PuzzleItem disc) => disc && disc == alternate;
         internal bool Correct(PuzzleItem disc) => disc && disc == lullaby;
-
-        internal void Defeat(EnemyBrain enemy)
-        {
-            if (!IsServer || !enemy || !enemy.IsSpawned || (enemy != hand && enemy != ear)) return;
-            if (debugLogging) Debug.Log($"Puzzle defeated {enemy.name}", this);
-            enemy.NetworkObject.Despawn(false);
-        }
 
         internal RitualStep NextStep(PickupInteractor player)
         {
