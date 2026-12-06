@@ -23,6 +23,9 @@ public class CharacterAssigner : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+
         if (!IsServer)
         {
             return;
