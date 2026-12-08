@@ -11,6 +11,7 @@ using UnityEngine.InputSystem.LowLevel;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.AI;
 
 namespace Howard.Puzzles
 {
@@ -64,12 +65,25 @@ namespace Howard.Puzzles
             Debug.Log("Assigned local role: "+local.name);
             yield return new WaitForSeconds(.25f);
             Check(FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(l=>l.enabled)==1,"one local listener");
+            CheckImportedArt(d, local);
+            if (host && !args.Contains("-gsShelf")) yield return StoreCollisionChecks(d);
             var mix = FindFirstObjectByType<Howard.Audio.AudioManager>().mixer;
             foreach (var group in new[]{"Master","Music","SFX","Ambient","Voice"})
             {
                 Check(mix.GetFloat(group,out float previous) && mix.SetFloat(group,-9) &&
                     mix.GetFloat(group,out float actual) && Mathf.Abs(actual+9)<.01f,"mixer volume "+group);
                 mix.SetFloat(group,previous);
+            }
+            if (args.Contains("-gsShelf"))
+            {
+                yield return ShelfChecks(local, d, parentHost);
+                Debug.Log("NETWORK SHELF CHECKS COMPLETE " + (host ? "host" : "client"));
+                if (!host) yield return new WaitForSeconds(1);
+                else yield return new WaitUntil(() => nm.ConnectedClientsIds.Count == 1);
+                nm.Shutdown();
+                yield return new WaitForSeconds(.4f);
+                Application.Quit(0);
+                yield break;
             }
             var earSequence = d.ear.GetComponent<EnemySequence>();
             var tester = FindObjectsByType<PuzzleStation>(FindObjectsSortMode.None).Single(s=>s.kind==StationKind.Tester);
@@ -183,12 +197,16 @@ namespace Howard.Puzzles
                 yield return new WaitUntil(()=>!d.hand.IsSpawned);
                 Check(!d.hand.gameObject.activeSelf,"crafted projectile defeated Hand");
                 var tool = FindObjectsByType<PuzzleItem>(FindObjectsSortMode.None).Single(i=>i.kind==PuzzleKind.Finisher).GetComponent<PickupItem>();
+                // Put the Ear in an open firing lane, away from wandering shelf aisles.
+                // Both accepted and rejected projectiles still have to hit its live collider.
+                Check(UnityEngine.AI.NavMesh.SamplePosition(new Vector3(10, 0, -5), out var earLane, 2,
+                    UnityEngine.AI.NavMesh.AllAreas) && d.ear.Agent.Warp(earLane.position), "open Ear test lane");
                 d.ear.Agent.isStopped=true;
                 yield return Shoot(parent,tool,d.ear);
                 Check(earSequence.Phase==EnemyPhase.Alive,"finishing item cannot defeat awake Ear");
                 var correct = d.discs.Single(i=>d.Correct(i));
                 tester.duration = broadcast.duration = .2f;
-                foreach (var disc in new[]{d.discs.First(i=>i!=correct),correct})
+                foreach (var disc in d.discs.Where(i => i != correct).Append(correct))
                 {
                     var item = disc.GetComponent<PickupItem>();
                     Check(parent.TakeItem(item),"disc pickup");
@@ -248,7 +266,7 @@ namespace Howard.Puzzles
                 Check(pen.IsSpawned && !pen.IsHeld,"reusable material released after disconnect");
             }
             Check(d.hand.GetComponent<EnemySequence>().angryStarts > 0, "Hand aggression played on this peer");
-            Check(tester.insertSounds == 2 && broadcast.insertSounds == 2,
+            Check(tester.insertSounds == d.discs.Length && broadcast.insertSounds == d.discs.Length,
                 "one spatial SFX per successful CD insertion on this peer");
             Debug.Log("NETWORK PUZZLE CHECKS COMPLETE " + (host ? "host" : "client"));
             nm.Shutdown();
@@ -256,14 +274,253 @@ namespace Howard.Puzzles
             Application.Quit(0);
         }
 
+        static void CheckImportedArt(EnemyPuzzle d, PickupInteractor local)
+        {
+            foreach (var actor in new[] { d.escape.parent, d.escape.baby })
+            {
+                bool parent = actor == d.escape.parent;
+                var body = actor.transform.Find(parent ? "Mesh/Dad_body" : "Mesh/baby");
+                var renderer = body.GetComponent<MeshRenderer>();
+                Check(renderer.enabled == (local != actor) && renderer.sharedMaterials.All(m => m && m.shader) &&
+                    actor.ViewCamera.isActiveAndEnabled == (actor == local), actor.name + " body and camera ownership");
+            }
+            Check(d.discs.Length == 5 && d.discs.Select(disc =>
+                disc.GetComponentInChildren<MeshFilter>().sharedMesh).Distinct().Count() == 5, "five distinct imported disc meshes");
+            foreach (var station in FindObjectsByType<PuzzleStation>(FindObjectsSortMode.None)
+                .Where(s => s.kind == StationKind.Tester || s.kind == StationKind.Broadcast))
+            {
+                var surface = station.GetComponentInChildren<MeshCollider>();
+                var slot = station.slot;
+                foreach (var axis in new[] { Vector3.zero, slot.right, -slot.right, slot.forward, -slot.forward })
+                {
+                    var ray = new Ray(slot.position + axis * .105f + slot.up * .025f, -slot.up);
+                    Check(surface.Raycast(ray, out var hit, .05f) && Mathf.Abs(hit.distance - .0301f) < .015f,
+                        station.name + " supports inserted CD");
+                }
+            }
+        }
+
+        static IEnumerator StoreCollisionChecks(EnemyPuzzle d)
+        {
+            var store = GameObject.Find("scene_static").transform;
+            var startPoint = d.escape.parent.transform.position;
+            Check(NavMesh.SamplePosition(startPoint, out var spawn, 2f, NavMesh.AllAreas), "navigation at Parent spawn");
+            var route = new NavMeshPath();
+            foreach (var station in FindObjectsByType<PuzzleStation>(FindObjectsSortMode.None))
+            {
+                var point = station.kind == StationKind.Exit ? d.escape.zone.bounds.center : station.transform.position;
+                Check(NavMesh.SamplePosition(point, out var destination, 3f, NavMesh.AllAreas) &&
+                    NavMesh.CalculatePath(spawn.position, destination.position, NavMesh.AllAreas, route) &&
+                    route.status == NavMeshPathStatus.PathComplete, "reachable authored station " + station.name);
+            }
+            var template = d.escape.parent.GetComponent<CharacterController>();
+            var probe = new GameObject("Store collision check");
+            var controller = probe.AddComponent<CharacterController>();
+            controller.height = template.height;
+            controller.radius = template.radius;
+            var cooler = store.Find("Diorama_GS_Int_DrinkCooler_Lit_3.002").GetComponent<BoxCollider>();
+            var b = cooler.bounds;
+            probe.transform.position = new Vector3(b.center.x, b.center.y + .1f, b.max.z + controller.radius + .35f);
+            Physics.SyncTransforms();
+            var contact = controller.Move(Vector3.back * 1.65f);
+            Check((contact & CollisionFlags.Sides) != 0 && probe.transform.position.z >= b.max.z,
+                "Parent-sized controller blocked by the cooler");
+            var shell = store.Find("horn.002").GetComponent<MeshCollider>();
+            var wallRay = new Ray(new Vector3(-20f, 1.15f, 23), Vector3.right);
+            Check(shell.Raycast(wallRay, out var wallHit, 50) && Mathf.Abs(wallHit.normal.y) < .15f,
+                "solid wall in the combined store mesh");
+            probe.transform.position = wallHit.point + wallHit.normal * (controller.radius + .45f);
+            Physics.SyncTransforms();
+            contact = controller.Move(-wallHit.normal * 1.65f);
+            Check((contact & CollisionFlags.Sides) != 0 &&
+                Vector3.Dot(probe.transform.position-wallHit.point, wallHit.normal) > .05f,
+                "Parent-sized controller blocked by the imported wall");
+            var perimeter = GameObject.Find("Wall").GetComponent<Collider>();
+            var wall = perimeter.bounds;
+            var normal = perimeter.transform.up;
+            var reach = Mathf.Abs(Vector3.Dot(normal, wall.extents));
+            probe.transform.position = wall.center + normal * (reach + controller.radius + .4f);
+            Physics.SyncTransforms();
+            contact = controller.Move(-normal * 1.65f);
+            Check((contact & CollisionFlags.Sides) != 0 && Vector3.Dot(probe.transform.position-wall.center,normal) >= reach,
+                "Parent-sized controller blocked by the perimeter wall");
+            probe.transform.position = new Vector3(14, 1.6f, 14);
+            Physics.SyncTransforms();
+            Check((controller.Move(Vector3.down * 2) & CollisionFlags.Below) != 0, "floor supports Parent-sized controller");
+            Destroy(probe);
+            var table = store.Find("TABLE.001").GetComponent<MeshCollider>();
+            var drop = table.bounds.center + Vector3.up;
+            Check(table.Raycast(new Ray(drop, Vector3.down), out var top, 2), "tabletop is solid from above");
+            var weight = new GameObject("Table rest check");
+            weight.transform.position = top.point + Vector3.up * .27f;
+            weight.AddComponent<BoxCollider>().size = Vector3.one * .08f;
+            weight.AddComponent<Rigidbody>();
+            var ball = new GameObject("Wall impact check");
+            var start = wall.center + normal * (reach + .65f);
+            ball.transform.position = start;
+            ball.AddComponent<SphereCollider>().radius = .05f;
+            var ballBody = ball.AddComponent<Rigidbody>();
+            ballBody.useGravity = false;
+            ballBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            ballBody.linearVelocity = -normal * 9;
+            var shelf = FindObjectsByType<Howard.Spawning.ShelfSpawnSurface>(FindObjectsSortMode.None)
+                .First(r => !Physics.CheckSphere(r.transform.position + Vector3.up * .08f, .06f,
+                    ~0, QueryTriggerInteraction.Ignore));
+            var shelfBall = new GameObject("Shelf impact check");
+            shelfBall.transform.position = shelf.transform.position + Vector3.up * .12f;
+            shelfBall.AddComponent<SphereCollider>().radius = .025f;
+            var shelfBody = shelfBall.AddComponent<Rigidbody>();
+            shelfBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            shelfBody.linearVelocity = Vector3.down * 7;
+            var before = d.hand.transform.position;
+            yield return new WaitForSeconds(.75f);
+            Check(Mathf.Abs(weight.transform.position.y - top.point.y - .04f) < .02f, "loose Rigidbody rests on table");
+            Destroy(weight);
+            float separation = Vector3.Dot(ball.transform.position - wall.center, normal) - reach;
+            Check(separation > -.01f && separation < .15f, "fast projectile physically stopped by wall");
+            Destroy(ball);
+            Check(Mathf.Abs(shelfBall.transform.position.y - shelf.transform.position.y - .025f) < .012f,
+                "fast projectile stopped and rested on imported shelf board");
+            Destroy(shelfBall);
+            Check(d.hand.Agent.isOnNavMesh && d.ear.Agent.isOnNavMesh &&
+                (Vector3.Distance(d.hand.transform.position, before) > .04f || d.ear.Agent.velocity.sqrMagnitude > .002f),
+                "enemies initialized on baked navigation and moved");
+        }
+
         static IEnumerator Shoot(PickupInteractor player, PickupItem item, EnemyBrain enemy)
         {
             Check(player.TakeItem(item),"pickup finishing test projectile");
-            Vector3 point = enemy.transform.position + Vector3.up*2 - Vector3.forward*2.2f;
-            Check(item.TryPlaceForRelease(point,new Pose(point+Vector3.forward*.3f,Quaternion.identity)),"clear physical release near Ear");
-            item.Release(Vector3.forward*7,0,true);
+            Vector3 target = enemy.GetComponent<CapsuleCollider>().bounds.center;
+            Vector3 direction = Vector3.zero;
+            for (int i = 0; i < 12; i++)
+            {
+                var forward = Quaternion.Euler(0, i * 30, 0) * Vector3.forward;
+                var start = target - forward * 2.2f;
+                if (Physics.Raycast(start, forward, 2, ~0, QueryTriggerInteraction.Ignore)) continue;
+                if (!item.TryPlaceForRelease(start, new Pose(start + forward * .3f, Quaternion.LookRotation(forward)))) continue;
+                direction = forward;
+                break;
+            }
+            Check(direction != Vector3.zero, "clear physical release near Ear");
+            item.Release(direction * 7,0,true);
             player.Forget(item);
             yield return new WaitForSeconds(.5f);
+        }
+
+        static PickupItem[] ShelfItems() => FindObjectsByType<PickupItem>(FindObjectsSortMode.None)
+            .Where(p => p.IsSpawned && p.name.StartsWith("GS_", StringComparison.Ordinal))
+            .OrderBy(p => p.NetworkObjectId).ToArray();
+
+        IEnumerator ShelfChecks(PickupInteractor local, EnemyPuzzle director, bool parentHost)
+        {
+            var spawner = FindFirstObjectByType<Howard.Spawning.PickupableItemSpawner>();
+            var regions = FindObjectsByType<Howard.Spawning.ShelfSpawnSurface>(FindObjectsSortMode.None);
+            yield return new WaitUntil(() => ShelfItems().Length == 24);
+            yield return new WaitForSeconds(1);
+            CheckShelfLayout(regions, 24);
+            yield return ShelfPeerReady(spawner, 1);
+            if (!parentHost)
+            {
+                if (host)
+                {
+                    // Inspector-equivalent Fixed Counts, two of each registered GS prefab.
+                    var mode = spawner.GetType().GetField("spawnMode", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    mode.SetValue(spawner, Enum.ToObject(mode.FieldType, 0));
+                    spawner.Regenerate();
+                }
+                yield return new WaitUntil(() => ShelfItems().Length == 18);
+                yield return new WaitForSeconds(1);
+                CheckShelfLayout(regions, 18);
+                Check(ShelfItems().GroupBy(i => i.DisplayName).Count(g => g.Count() == 2) == 9,
+                    "fixed count regenerated two of each GS prop");
+            }
+
+            // Both actors face the aisle in the raised forward pose.
+            for (int i = 0; i < 2; i++)
+            {
+                if (director.escape.parent == local) yield return CycleCarry();
+                yield return new WaitForSeconds(.9f);
+            }
+            // Approach two real spawned shelf items. The fixture positions the rig in the
+            // aisle while real target selection, UI, input, throw and collision run normally.
+            for (int role = 0; role < 2; role++)
+            {
+                var actor = role == 0 ? director.escape.parent : director.escape.baby;
+                var prop = ShelfItems().Where(i => i.Available && i.transform.position.y > .45f &&
+                    i.transform.position.y < 2).OrderByDescending(i => i.transform.position.x).First();
+                var rig = director.escape.parent;
+                if (rig.IsOwner)
+                {
+                    var t = rig.transform;
+                    t.GetComponent<CharacterMovement>().enabled = false;
+                    t.GetComponent<CharacterController>().enabled = false;
+                    var rotation = Quaternion.Euler(0, -90, 0);
+                    // Leave clearance for Baby and the held item in front of Parent.
+                    var pos = prop.transform.position + Vector3.right * 2.05f;
+                    pos.y = 1.08f;
+                    t.SetPositionAndRotation(pos, rotation);
+                    t.GetComponent<NetworkTransform>().Teleport(pos, rotation, t.localScale);
+                }
+                yield return new WaitForSeconds(.9f);
+                if (actor == local)
+                {
+                    var target = local.LocalTarget;
+                    Check(target && target.name.StartsWith("GS_"), actor.name+" selects a physical shelf prop");
+                    yield return OwnerThrow(local, target, .4f);
+                    yield return new WaitForSeconds(.8f);
+                    Check(target.IsSpawned && target.Available, "thrown GS object becomes reusable");
+                }
+                else
+                {
+                    var signals = actor.GetComponent<PlayerSignals>();
+                    yield return new WaitUntil(() => signals.IsHolding);
+                    yield return new WaitUntil(() => !signals.IsHolding);
+                    Check(true, "remote peer observed GS pickup and release");
+                    yield return new WaitForSeconds(1);
+                }
+            }
+
+            yield return ShelfPeerReady(spawner, 2);
+            if (host)
+            {
+                foreach (var r in regions) r.enabled = false;
+                regions[0].enabled = true;
+                regions[0].capacity = 1;
+                spawner.Regenerate();
+                yield return new WaitUntil(() => !spawner.IsGenerating);
+                Check(ShelfItems().Length <= 1, "disabled regions and exhausted capacity do not force placements");
+            }
+            yield return new WaitForSeconds(1);
+        }
+
+        IEnumerator ShelfPeerReady(Howard.Spawning.PickupableItemSpawner spawner, int phase)
+        {
+            if (host) yield return new WaitUntil(() => spawner.VerifiedPeerPhase >= phase);
+            else spawner.ConfirmShelfCheckRpc(phase);
+        }
+
+        static void CheckShelfLayout(Howard.Spawning.ShelfSpawnSurface[] regions, int expected)
+        {
+            var items = ShelfItems();
+            var levels = new System.Collections.Generic.HashSet<int>();
+            foreach (var item in items)
+            {
+                var box = item.GetComponent<BoxCollider>();
+                var center = box.bounds.center;
+                var bottom = center - Vector3.up * box.bounds.extents.y;
+                var region = regions.FirstOrDefault(r =>
+                {
+                    var p = r.transform.InverseTransformPoint(bottom);
+                    return Mathf.Abs(p.y) < .008f && Mathf.Abs(p.x) < r.size.x/2 && Mathf.Abs(p.z) < r.size.y/2 &&
+                        r.support.Raycast(new Ray(bottom + Vector3.up * .015f,Vector3.down), out _, .03f);
+                });
+                Check(region && item.OwnerClientId == NetworkManager.ServerClientId, "resting server-owned "+item.DisplayName);
+                levels.Add(region.level);
+                foreach (var hit in Physics.OverlapBox(center, box.size * .49f, item.transform.rotation, ~0, QueryTriggerInteraction.Ignore))
+                    Check(hit == box, "GS collider interior is clear");
+                Debug.Log($"GS layout {item.NetworkObjectId} {item.DisplayName} L{region.level} {center:F2}");
+            }
+            Check(items.Length == expected && levels.Count > 8, "multiple physical shelf elevations populated");
         }
 
         static IEnumerator FloorCheck(EnemyPuzzle d,PickupInteractor local,bool host)
@@ -318,32 +575,67 @@ namespace Howard.Puzzles
                 "Duck identification and communication-only settings");
             Check(Howard.Spawning.SpawnPlacementValidator.Measure(duck.gameObject) != null, "random shelf spawner accepts Duck colliders");
             bool parent=local.GetComponent<Howard.Player.BabyCarry>();
+            var baby=d.escape.baby;
+            var markers = d.escape.parent.transform.Find("BabyHoldPosition");
+            var first = markers.Find("Front Rear");
+            Check(Vector3.Distance(baby.transform.position, first.position) < .08f, "Baby begins at front rear marker");
+            CaptureCarryView(local, first.name);
+            if (!parent)
+            {
+                var pivot = baby.transform.Find("CameraPivot");
+                var before = pivot.localRotation;
+                var bodyBefore = baby.transform.localRotation;
+                var mouse = Mouse.current ?? InputSystem.AddDevice<Mouse>();
+                InputSystem.QueueDeltaStateEvent(mouse.delta, new Vector2(36, 0));
+                yield return null;
+                yield return null;
+                Check(Quaternion.Angle(before, pivot.localRotation) > 1f &&
+                    Quaternion.Angle(bodyBefore, baby.transform.localRotation) < 1f, "Baby looks independently of carried body");
+                InputSystem.QueueDeltaStateEvent(mouse.delta, new Vector2(-36, 0));
+                yield return null;
+            }
+            yield return new WaitForSeconds(parent ? .4f : .3f);
             // Raise Baby facing forward to give the camera a clear launch corridor.
             for (int i=0;i<2;i++)
             {
                 if (parent) yield return CycleCarry();
-                yield return new WaitForSeconds(.9f);
+                var marker = markers.Find(i == 0 ? "Raised Rear" : "Raised Forward");
+                yield return new WaitUntil(() => Vector3.Distance(baby.transform.position, marker.position) < .08f &&
+                    Quaternion.Angle(baby.transform.rotation, marker.rotation) < 2f);
+                Check(true, "Baby reaches " + marker.name);
+                yield return new WaitForSeconds(.35f);
+                CaptureCarryView(local, marker.name);
+                yield return new WaitForSeconds(.2f);
             }
-            var baby=d.escape.baby;
-            if(host)
+            for (int attempt = 1; attempt <= 2; attempt++)
             {
-                Vector3 point=baby.transform.position+baby.transform.forward*1.65f;
-                point.y=.24f;
-                duck.GetComponent<Rigidbody>().position=point;
-                duck.GetComponent<NetworkTransform>().Teleport(point,Quaternion.identity,duck.transform.localScale);
+                if (host)
+                {
+                    Vector3 point=baby.transform.position+baby.transform.forward*1.65f;
+                    point.y=.24f;
+                    duck.GetComponent<Rigidbody>().position=point;
+                    duck.GetComponent<NetworkTransform>().Teleport(point,Quaternion.identity,duck.transform.localScale);
+                }
+                if (!parent)
+                {
+                    yield return new WaitUntil(()=>local.LocalTarget==duck);
+                    yield return OwnerThrow(local,duck);
+                }
+                yield return new WaitUntil(()=>special.impacts==attempt);
+                Check(special.pickups==attempt && special.impactPoint.y<.4f,"spatial Duck pickup and ground impact");
+                yield return new WaitForSeconds(.75f);
+                Check(duck.Available && special.impacts==attempt,"landed Duck reusable without repeated impact audio");
             }
-            if (!parent)
-            {
-                yield return new WaitUntil(()=>local.LocalTarget==duck);
-                yield return OwnerThrow(local,duck);
-            }
-            yield return new WaitUntil(()=>special.impacts==1);
-            Check(special.pickups==1 && special.impactPoint.y<.4f,"one Duck pickup and one spatial ground squeak on this peer");
-            yield return new WaitForSeconds(.75f);
-            Check(duck.Available && special.impacts==1,"landed Duck reusable without repeated impact audio");
             if (parent) yield return CycleCarry();
             yield return new WaitForSeconds(1);
         }
+        static void CaptureCarryView(PickupInteractor local, string pose)
+        {
+            if (!Environment.GetCommandLineArgs().Contains("-carryViews")) return;
+            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"GUGUGAGA-{local.name}-{pose}.png");
+            ScreenCapture.CaptureScreenshot(path);
+        }
+
         static IEnumerator CycleCarry()
         {
             var keyboard=Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
@@ -352,7 +644,7 @@ namespace Howard.Puzzles
             InputSystem.QueueStateEvent(keyboard,new KeyboardState());
         }
 
-        static IEnumerator OwnerThrow(PickupInteractor owner, PickupItem circle)
+        static IEnumerator OwnerThrow(PickupInteractor owner, PickupItem circle, float holdSeconds = 0)
         {
             yield return new WaitForSeconds(.35f);
             Check(owner.LocalTarget == circle, "pickup detection selects "+circle.DisplayName);
@@ -365,6 +657,7 @@ namespace Howard.Puzzles
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitUntil(()=>circle.HeldBy(owner));
             Check(true,"F acquired "+circle.DisplayName);
+            if (holdSeconds > 0) yield return new WaitForSeconds(holdSeconds);
             var mouse = Mouse.current ?? InputSystem.AddDevice<Mouse>();
             InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
             yield return null;
