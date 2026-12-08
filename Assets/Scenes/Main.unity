@@ -8374,7 +8374,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VoiceSoundEmitter
   ShowTopMostFoldoutHeaderGroup: 1
-  radius: 20
+  radius: 6
   emitInterval: 0.2
   soundDuration: 0.35
 --- !u!114 &1513270763
@@ -9618,7 +9618,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VoiceSoundEmitter
   ShowTopMostFoldoutHeaderGroup: 1
-  radius: 20
+  radius: 6
   emitInterval: 0.2
   soundDuration: 0.35
 --- !u!114 &1823636697
@@ -10945,6 +10945,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 1847203290701709804, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
+      propertyPath: detectionRadius
+      value: 6
+      objectReference: {fileID: 0}
     - target: {fileID: 2254697973193697535, guid: 442dfb5b248dd45d1a1ea42be1b0c6a9, type: 3}
       propertyPath: m_InScenePlaced
       value: 1
