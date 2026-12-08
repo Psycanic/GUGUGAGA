@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -31,6 +32,8 @@ public class PartyRoleCoordinator : NetworkBehaviour
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Server);
 
+    bool m_IsDuplicate;
+
     public ulong ParentOwnerClientId => m_ParentOwner.Value;
     public ulong BabyOwnerClientId => m_BabyOwner.Value;
     public bool RolesLocked => m_RolesLocked.Value;
@@ -41,7 +44,8 @@ public class PartyRoleCoordinator : NetworkBehaviour
 
     void Start()
     {
-        DontDestroyOnLoad(gameObject);
+        if (!m_IsDuplicate)
+            DontDestroyOnLoad(gameObject);
     }
 
     public bool CanClaimRole =>
@@ -54,7 +58,9 @@ public class PartyRoleCoordinator : NetworkBehaviour
     {
         if (Instance != null && Instance != this)
         {
-            Debug.LogError("More than one PartyRoleCoordinator is spawned.");
+            m_IsDuplicate = true;
+            if (IsServer)
+                StartCoroutine(DespawnDuplicate());
             return;
         }
 
@@ -65,6 +71,13 @@ public class PartyRoleCoordinator : NetworkBehaviour
         NetworkManager.OnClientConnectedCallback += OnClientListChanged;
         NetworkManager.OnClientDisconnectCallback += OnClientDisconnected;
         Changed?.Invoke(this);
+    }
+
+    IEnumerator DespawnDuplicate()
+    {
+        yield return null;
+        if (IsSpawned && IsServer)
+            NetworkObject.Despawn(true);
     }
 
     public override void OnNetworkDespawn()

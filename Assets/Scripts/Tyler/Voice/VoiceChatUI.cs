@@ -78,7 +78,7 @@ public class VoiceChatUI : MonoBehaviour
             muteButton.interactable = connected;
 
         if (muteButtonLabel != null)
-            muteButtonLabel.text = m_Controller != null && m_Controller.IsMuted ? "Unmute" : "Mute";
+            muteButtonLabel.text = m_Controller != null && m_Controller.IsMuted ? "Unmute (M)" : "Mute (M)";
 
         if (statusText != null)
             statusText.text = m_Controller != null ? m_Controller.StatusMessage : "Voice not connected.";

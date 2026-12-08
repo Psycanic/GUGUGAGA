@@ -25,4 +25,10 @@ public class VoiceSoundEmitter : NetworkBehaviour
         m_NextEmit = Time.time + emitInterval;
         SoundBus.Emit(transform.position, radius, Mathf.Max(soundDuration, emitInterval * 1.5f), SoundBus.NoiseType.Voice);
     }
+
+    void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(transform.position, radius);
+    }
 }

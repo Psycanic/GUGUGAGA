@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using Howard.Progression;
 using Howard.Puzzles;
@@ -9,6 +11,10 @@ namespace Howard.Interaction
     [RequireComponent(typeof(Rigidbody))]
     public class PickupItem : NetworkBehaviour
     {
+        static readonly HashSet<PickupItem> spawnedItems = new();
+        public static IReadOnlyCollection<PickupItem> SpawnedItems => spawnedItems;
+        public static event Action SpawnedItemsChanged;
+
         readonly NetworkVariable<ulong> holder = new(ulong.MaxValue);
         readonly NetworkVariable<double> availableAt = new();
         readonly NetworkVariable<bool> docked = new();
@@ -55,6 +61,8 @@ namespace Howard.Interaction
             docked.OnValueChanged += OnDockChanged;
             holder.OnValueChanged += OnHolderChanged;
             ApplyPhysics();
+            if (spawnedItems.Add(this))
+                SpawnedItemsChanged?.Invoke();
         }
 
         void OnDockChanged(bool previous, bool current) => ApplyPhysics();
@@ -198,6 +206,8 @@ namespace Howard.Interaction
             holder.OnValueChanged -= OnHolderChanged;
             if (carrier != null) carrier.Forget(this);
             carrier = null;
+            if (spawnedItems.Remove(this))
+                SpawnedItemsChanged?.Invoke();
         }
     }
 }

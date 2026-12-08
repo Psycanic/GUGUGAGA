@@ -1,5 +1,6 @@
 using System;
 using TMPro;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -44,6 +45,15 @@ public class PartyLobbyUI : MonoBehaviour
 
     void Start()
     {
+        var networkManager = NetworkManager.Singleton;
+        var roles = PartyRoleCoordinator.Instance;
+        if (networkManager != null && networkManager.IsListening && roles != null && roles.IsSpawned)
+        {
+            var party = PartySessionService.CurrentParty;
+            ShowParty(party.HasValue ? party.Value.JoinCode : null);
+            return;
+        }
+
         connectionPanel.SetActive(true);
         partyPanel.SetActive(false);
         startButton.interactable = false;
@@ -89,7 +99,7 @@ public class PartyLobbyUI : MonoBehaviour
     {
         connectionPanel.SetActive(false);
         partyPanel.SetActive(true);
-        sessionCodeText.text = $"Session code: {code}";
+        sessionCodeText.text = string.IsNullOrWhiteSpace(code) ? "Party reconnected" : $"Session code: {code}";
         statusText.text = "Connected. Choose a role.";
     }
 
