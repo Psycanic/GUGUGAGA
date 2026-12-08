@@ -13,6 +13,7 @@ namespace Howard.Audio
         public AudioClip dry, wet, squeak;
         public CharacterAssigner assigner;
         public LayerMask groundLayers = ~0;
+        [Min(.01f)] public float groundProbeLift = .12f, groundProbeDepth = .26f, triggerProbeRadius = .08f;
         [Min(.1f)] public float stride = 1.6f;
 #if HOWARD_PUZZLE_CHECKS
         internal int dryStarts, wetStarts, squeaks;
@@ -60,7 +61,7 @@ namespace Howard.Audio
             if (step > .002f) movingUntil = now + .12;
             var foot = transform.TransformPoint(controller.center - Vector3.up * (controller.height * .5f));
             if (now >= movingUntil || !assigner.HasAssignedPair() || step > stride * 2 ||
-                !Physics.Raycast(foot + Vector3.up * .12f, Vector3.down, out var hit, .38f, groundLayers, QueryTriggerInteraction.Ignore))
+                !Physics.Raycast(foot + Vector3.up * groundProbeLift, Vector3.down, out var hit, groundProbeLift + groundProbeDepth, groundLayers, QueryTriggerInteraction.Ignore))
             {
                 walking.Value = WalkingSurface.Stopped;
                 previousSurface = null;
@@ -68,10 +69,16 @@ namespace Howard.Audio
                 return;
             }
 
-            int count = Physics.OverlapSphereNonAlloc(hit.point, .08f, nearby, ~0, QueryTriggerInteraction.Collide);
-            FootstepSurface surface = null;
-            for (int i = 0; i < count; i++)
-                if (nearby[i].TryGetComponent(out surface)) break;
+            // Only the supporting face selects a solid surface. Nearby ramp edges
+            // and undersides must not mark adjacent ordinary floor as squeaky.
+            var surface = hit.collider.GetComponent<FootstepSurface>();
+            if (!surface)
+            {
+                int count = Physics.OverlapSphereNonAlloc(hit.point, triggerProbeRadius, nearby,
+                    groundLayers, QueryTriggerInteraction.Collide);
+                for (int i = 0; i < count; i++)
+                    if (nearby[i].isTrigger && nearby[i].TryGetComponent(out surface)) break;
+            }
 
             walking.Value = surface && surface.wet ? WalkingSurface.Wet : WalkingSurface.Dry;
             if (step <= .002f) return;
@@ -84,16 +91,16 @@ namespace Howard.Audio
             surface.nextSqueak = now + surface.cooldown;
             if (surface.noiseRadius > 0 && surface.loudness > 0)
                 SoundBus.Emit(hit.point, surface.noiseRadius, .4f, SoundBus.NoiseType.Footstep, surface.loudness);
-            SqueakRpc(hit.point);
+            SqueakRpc(hit.point, surface.squeakVolume);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-        void SqueakRpc(Vector3 point)
+        void SqueakRpc(Vector3 point, float volume)
         {
 #if HOWARD_PUZZLE_CHECKS
             squeaks++;
 #endif
-            if (EnemyPuzzle.Active) EnemyPuzzle.Active.escape.PlayAt(squeak, point);
+            if (EnemyPuzzle.Active) EnemyPuzzle.Active.escape.PlayAt(squeak, point, volumeScale: volume);
         }
 
         public override void OnNetworkDespawn()
