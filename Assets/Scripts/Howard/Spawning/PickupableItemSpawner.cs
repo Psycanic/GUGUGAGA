@@ -35,7 +35,9 @@ namespace Howard.Spawning
         [SerializeField] int randomSeed = 42;
         [Header("Surface placement")]
         [SerializeField] LayerMask supportSurfaceLayers = ~0;
-        [Tooltip("Optional explicit board list. Empty discovers static BoxCollider top faces in the volume.")]
+        [Tooltip("Optional container of authored shelf regions. When assigned, its regions replace the legacy spawn volume and boards.")]
+        [SerializeField] Transform shelfRegions;
+        [Tooltip("Legacy board list. Empty discovers static BoxCollider top faces in the volume.")]
         [SerializeField] BoxCollider[] boards = Array.Empty<BoxCollider>();
         [SerializeField, Range(0, 45)] float maximumSurfaceSlope = 5;
         [SerializeField, Range(0, 0.01f)] float surfaceContactTolerance = 0.001f;
@@ -52,6 +54,13 @@ namespace Howard.Spawning
 
         readonly List<PickupItem> managed = new();
         bool generated, busy;
+#if HOWARD_PUZZLE_CHECKS
+        internal bool IsGenerating => busy;
+        internal int VerifiedPeerPhase { get; private set; }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        internal void ConfirmShelfCheckRpc(int phase) => VerifiedPeerPhase = phase;
+#endif
         Vector3 Center => transform.TransformPoint(spawnAreaCenterOffset);
         Vector3 Half => Vector3.Max(spawnAreaSize, Vector3.zero) / 2;
         bool CanManage => Application.isPlaying && IsSpawned && IsServer && !NetworkManager.ShutdownInProgress;
@@ -99,12 +108,47 @@ namespace Howard.Spawning
             return key;
         }
 
+        int SelectRegion(ShelfSpawnSurface[] regions, int[] occupancy, Dictionary<int, int> levelCounts,
+            List<int> candidates, int attempt, System.Random rng)
+        {
+            if (attempt == 0 || candidates.Count == 0)
+            {
+                candidates.Clear();
+                for (int i = 0; i < regions.Length; i++)
+                {
+                    var region = regions[i];
+                    if (!region.Usable || (region.capacity > 0 && occupancy[i] >= region.capacity)) continue;
+                    if ((supportSurfaceLayers.value & (1 << region.support.gameObject.layer)) != 0 &&
+                        Vector3.Angle(region.transform.up, Vector3.up) <= maximumSurfaceSlope) candidates.Add(i);
+                }
+            }
+            // Sample uniformly among equally stocked bays on the least stocked level.
+            // Remove a failed candidate for this pass so another board gets a chance.
+            int selected = -1, bestLevel = int.MaxValue, bestBay = int.MaxValue, ties = 0;
+            foreach (int i in candidates)
+            {
+                int stock = levelCounts[regions[i].level];
+                if (stock > bestLevel || (stock == bestLevel && occupancy[i] > bestBay)) continue;
+                if (stock < bestLevel || occupancy[i] < bestBay) ties = 0;
+                bestLevel = stock;
+                bestBay = occupancy[i];
+                if (rng.Next(++ties) == 0) selected = i;
+            }
+            candidates.Remove(selected);
+            return selected;
+        }
+
         IEnumerator Generate()
         {
             // Scene NGO objects and their colliders finish spawning before querying.
             yield return null;
             Physics.SyncTransforms();
-            var surfaces = Surfaces();
+            var surfaces = shelfRegions ? new List<BoxCollider>() : Surfaces();
+            var regions = shelfRegions ? shelfRegions.GetComponentsInChildren<ShelfSpawnSurface>() : Array.Empty<ShelfSpawnSurface>();
+            var occupancy = new int[regions.Length];
+            var levelCounts = new Dictionary<int, int>();
+            var candidates = new List<int>(regions.Length);
+            foreach (var region in regions) levelCounts[region.level] = 0;
             var rng = useRandomSeed ? new System.Random(randomSeed) : new System.Random(Guid.NewGuid().GetHashCode());
             double weightSum = 0;
             long fixedTotal = 0;
@@ -130,7 +174,7 @@ namespace Howard.Spawning
             long count = spawnMode == Mode.FixedCounts ? fixedTotal : Mathf.Max(0,totalSpawnCount);
             int[] failures = new int[4];
             int fixedIndex = 0, budget = 0;
-            for (long n = 0; n < count && surfaces.Count > 0; n++)
+            for (long n = 0; n < count && (surfaces.Count > 0 || regions.Length > 0); n++)
             {
                 if (!CanManage) yield break;
                 Entry e;
@@ -158,9 +202,21 @@ namespace Howard.Spawning
                 {
                     if (++budget >= 48) { budget = 0; yield return null; Physics.SyncTransforms(); }
                     if (e.geometry == null) break;
-                    var board = surfaces[rng.Next(surfaces.Count)];
-                    if (!board || !board.enabled || !board.gameObject.activeInHierarchy) { failures[1]++; continue; }
-                    var failure = e.geometry.Place(board, Center, Half, transform.rotation, e.prefab.transform.rotation,
+                    ShelfSpawnSurface region = null;
+                    BoxCollider board = null;
+                    int selected = -1;
+                    if (shelfRegions)
+                    {
+                        selected = SelectRegion(regions, occupancy, levelCounts, candidates, attempt, rng);
+                        if (selected < 0) break;
+                        region = regions[selected];
+                    }
+                    else
+                    {
+                        board = surfaces[rng.Next(surfaces.Count)];
+                        if (!board || !board.enabled || !board.gameObject.activeInHierarchy) { failures[1]++; continue; }
+                    }
+                    var failure = e.geometry.Place(board, region, Center, Half, transform.rotation, e.prefab.transform.rotation,
                         randomYawRotation, rng, Mathf.Clamp(surfaceContactTolerance,0,0.01f),
                         Mathf.Max(0,minimumClearance), collisionLayers, out var position, out var rotation);
                     if (failure != SpawnPlacementValidator.Failure.None) { failures[(int)failure]++; continue; }
@@ -168,6 +224,7 @@ namespace Howard.Spawning
                     SceneManager.MoveGameObjectToScene(item.gameObject, gameObject.scene);
                     item.NetworkObject.Spawn(true);
                     managed.Add(item);
+                    if (region) { occupancy[selected]++; levelCounts[region.level]++; }
                     e.spawned++;
                     runtimeSpawnedCount = managed.Count;
                     Physics.SyncTransforms();
@@ -175,7 +232,7 @@ namespace Howard.Spawning
                 }
             }
 
-            var report = new System.Text.StringBuilder($"Spawned {managed.Count}/{count}, unplaced {count-managed.Count}. Boards: {surfaces.Count}. Rejected attempts: footprint {failures[1]}, volume {failures[2]}, collision {failures[3]}.");
+            var report = new System.Text.StringBuilder($"Spawned {managed.Count}/{count}, unplaced {count-managed.Count}. Boards/regions: {surfaces.Count + regions.Length}. Rejected attempts: footprint {failures[1]}, volume {failures[2]}, collision {failures[3]}.");
             foreach (var e in prefabEntries)
                 if (e != null) report.Append($" {e.prefab?.name ?? "(missing)"}: {e.spawned}/{(spawnMode == Mode.FixedCounts ? Mathf.Max(0,e.fixedCount) : e.requested)}.");
             Debug.Log(report.ToString(), this);
@@ -223,6 +280,11 @@ namespace Howard.Spawning
         void OnDrawGizmos()
         {
             if (!drawGizmos) return;
+            if (shelfRegions)
+            {
+                foreach (var region in shelfRegions.GetComponentsInChildren<ShelfSpawnSurface>()) region.DrawRegion();
+                return;
+            }
             Gizmos.color = gizmoColor;
             Gizmos.matrix = Matrix4x4.TRS(Center,transform.rotation,Vector3.one);
             Gizmos.DrawWireCube(Vector3.zero,Half*2);

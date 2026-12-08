@@ -10,7 +10,6 @@ namespace Howard.Puzzles
     {
         public PuzzleKind kind;
         public int discId;
-        public AudioClip music;
         internal void Impact(Collider hit, bool inFlight)
         {
             var director = EnemyPuzzle.Active;

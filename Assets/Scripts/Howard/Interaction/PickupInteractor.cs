@@ -115,7 +115,8 @@ namespace Howard.Interaction
                 nearest = hit.collider;
                 distance = hit.distance;
             }
-            return nearest && nearest.TryGetComponent<PuzzleStation>(out var station) && station.IsSpawned ? station : null;
+            var station = nearest ? nearest.GetComponentInParent<PuzzleStation>() : null;
+            return station && station.IsSpawned ? station : null;
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

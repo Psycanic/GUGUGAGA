@@ -13,6 +13,10 @@ namespace Howard.Player
         [SerializeField] NetworkObject baby;
         [SerializeField] Transform frontRear, raisedRear, raisedForward;
         [SerializeField] Transform leftArm, rightArm;
+        [Tooltip("Right shoulder in Parent space. The left shoulder mirrors X.")]
+        [SerializeField] Vector3 shoulderOffset = new(0.40f, 0.32f, 0.10f);
+        [Tooltip("Right grip relative to Baby’s center, along Parent axes. The left grip mirrors X.")]
+        [SerializeField] Vector3 gripOffset = new(0.19f, -0.14f, 0f);
         [SerializeField, Min(0.1f)] float duration = 0.65f;
 
         readonly NetworkVariable<Pose> target = new(Pose.FrontRear);
@@ -102,8 +106,8 @@ namespace Howard.Player
 
         void PlaceArm(Transform arm, float side)
         {
-            Vector3 shoulder = new Vector3(side * 0.40f, 0.32f, 0.10f);
-            Vector3 grip = baby.transform.localPosition + new Vector3(side * 0.19f, -0.14f, 0f);
+            Vector3 shoulder = new(side * shoulderOffset.x, shoulderOffset.y, shoulderOffset.z);
+            Vector3 grip = baby.transform.localPosition + new Vector3(side * gripOffset.x, gripOffset.y, gripOffset.z);
             Vector3 reach = grip - shoulder;
             arm.localPosition = (shoulder + grip) * 0.5f;
             arm.localRotation = Quaternion.FromToRotation(Vector3.up, reach);

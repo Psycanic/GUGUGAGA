@@ -54,7 +54,7 @@ namespace Howard.Puzzles.Editor
                 yield return new WaitForSeconds(.4f);
                 if (disc != correct)
                 {
-                    Expect(d.ear && d.ear.IsSpawned && station.Prompt.StartsWith("Incorrect"),"incorrect broadcast preserves ear");
+                    Expect(d.ear && d.ear.IsSpawned && station.Prompt.Contains("Retrieve CD"),"incorrect broadcast preserves ear");
                     Invoke(station,"Use",player);
                     Invoke(player,"Release",Vector3.zero,false);
                 }

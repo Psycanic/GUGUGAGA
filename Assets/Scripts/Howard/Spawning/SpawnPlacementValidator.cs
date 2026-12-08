@@ -92,13 +92,16 @@ namespace Howard.Spawning
 
         internal enum Failure { None, Footprint, Outside, Blocked }
 
-        internal Failure Place(BoxCollider board, Vector3 area, Vector3 half, Quaternion areaRotation,
+        internal Failure Place(BoxCollider board, ShelfSpawnSurface region, Vector3 area, Vector3 half, Quaternion areaRotation,
             Quaternion prefabRotation, bool yaw, System.Random rng, float gap, float clearance, int mask,
             out Vector3 position, out Quaternion rotation)
         {
-            Transform t = board.transform;
-            Vector3 edge = Vector3.Scale(board.size, t.lossyScale) / 2;
-            Vector3 top = t.TransformPoint(board.center) + t.up * edge.y;
+            Transform t = region ? region.transform : board.transform;
+            var scale = t.lossyScale;
+            Vector3 edge = region
+                ? new Vector3(region.size.x * scale.x / 2 - region.edgePadding, 0, region.size.y * scale.z / 2 - region.edgePadding)
+                : Vector3.Scale(board.size, scale) / 2;
+            Vector3 top = region ? t.position : t.TransformPoint(board.center) + t.up * edge.y;
             rotation = t.rotation * Quaternion.Euler(0, yaw ? (float)rng.NextDouble()*360 : 0, 0) * prefabRotation;
             position = default;
             Vector3 low = default, high = default, offset = default;
@@ -115,13 +118,13 @@ namespace Howard.Spawning
                 Vector3 a = Quaternion.Inverse(areaRotation) * axis;
                 float span = Mathf.Abs(a.x)*half.x + Mathf.Abs(a.y)*half.y + Mathf.Abs(a.z)*half.z;
                 float mid = Vector3.Dot(area - top, axis);
-                float from = Mathf.Max(-edge[i], mid - span) - min;
-                float to = Mathf.Min(edge[i], mid + span) - max;
+                float from = (region ? -edge[i] : Mathf.Max(-edge[i], mid - span)) - min;
+                float to = (region ? edge[i] : Mathf.Min(edge[i], mid + span)) - max;
                 if (from > to) return Failure.Footprint;
                 offset[i] = Mathf.Lerp(from, to, (float)rng.NextDouble());
             }
             position = top + t.rotation * offset;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; !region && i < 3; i++)
             {
                 Vector3 axis = areaRotation * (i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward);
                 Project(axis, rotation, out float min, out float max);
@@ -132,6 +135,30 @@ namespace Howard.Spawning
             // exempt: its plane and four edges have already been checked exactly.
             Vector3 center = position + t.rotation * ((low + high) / 2);
             Vector3 extents = (high - low) / 2;
+            if (region)
+            {
+                // Probe the edited marker against the actual board, including the corners
+                // of the full projected hull. A moved marker over empty air cannot spawn.
+                var baseCenter = center - t.up * (extents.y + gap);
+                for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    Vector3 point = baseCenter + t.right * (extents.x * x) + t.forward * (extents.z * z);
+                    if (!region.support.Raycast(new Ray(point + t.up * .015f, -t.up), out var hit, .03f) ||
+                        Mathf.Abs(hit.distance - .015f) > .003f || Vector3.Dot(hit.normal, t.up) < .98f)
+                        return Failure.Footprint;
+                }
+                // Keep the probe just above the board. Check the entire mesh, including
+                // its central wall, other boards and brackets, even when they share one collider.
+                const float skin = .003f;
+                var lift = (clearance + skin) * .5f;
+                var probe = extents + new Vector3(clearance, (clearance - skin) * .5f, clearance);
+                if (Physics.CheckBox(center + t.up * lift, probe, t.rotation, mask, QueryTriggerInteraction.Ignore) ||
+                    (mask != Physics.AllLayers && Physics.CheckBox(center + t.up * skin * .5f,
+                        extents - Vector3.up * skin * .5f, t.rotation, ~mask, QueryTriggerInteraction.Ignore)))
+                    return Failure.Blocked;
+                return Failure.None;
+            }
             if (Obstructed(center, extents + Vector3.one * clearance, t.rotation, mask, board) ||
                 (mask != Physics.AllLayers && Obstructed(center, extents, t.rotation, ~mask, board)))
                 return Failure.Blocked;

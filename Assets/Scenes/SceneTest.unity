@@ -2556,6 +2556,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 2620191434059436870, guid: 694c1bf449465624d93721179889f8c7, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.406
+      objectReference: {fileID: 0}
     - target: {fileID: 8467637315689103464, guid: 694c1bf449465624d93721179889f8c7, type: 3}
       propertyPath: m_Name
       value: scene_static
