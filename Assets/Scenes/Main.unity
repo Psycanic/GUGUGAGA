@@ -1647,6 +1647,8 @@ MonoBehaviour:
   - {fileID: 2134226272}
   - {fileID: 570492696}
   - {fileID: 700830621}
+  discColors: []
+  debugLogging: 1
   correctLullabyClip: {fileID: 8300000, guid: 064182922af5b4aa6893c7a051cf0f1c, type: 3}
   cdAssignmentMode: 1
   incorrectTracks:
@@ -1658,9 +1660,9 @@ MonoBehaviour:
     weight: 50
     fixedCount: 2
     debugLabel: cd2
+  legacyCd1: {fileID: 0}
+  legacyCd2: {fileID: 0}
   debugDiscAudio: 0
-  discColors: []
-  debugLogging: 1
 --- !u!114 &273275294
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7908,11 +7910,7 @@ MonoBehaviour:
   speaker: {fileID: 0}
   insertionSource: {fileID: 0}
   insertionClip: {fileID: 0}
-  alternateTrack: {fileID: 0}
-  correctClip: {fileID: 0}
-  incorrectClip: {fileID: 0}
   ritualClip: {fileID: 0}
-  lullabyClip: {fileID: 0}
   renderers:
   - {fileID: 1458263094}
 --- !u!114 &1458263093
@@ -10053,11 +10051,7 @@ MonoBehaviour:
   speaker: {fileID: 0}
   insertionSource: {fileID: 0}
   insertionClip: {fileID: 0}
-  alternateTrack: {fileID: 0}
-  correctClip: {fileID: 0}
-  incorrectClip: {fileID: 0}
   ritualClip: {fileID: 0}
-  lullabyClip: {fileID: 0}
   renderers:
   - {fileID: 1885891580}
 --- !u!1 &1927619334
