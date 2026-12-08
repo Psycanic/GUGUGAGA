@@ -80,15 +80,13 @@ MonoBehaviour:
   kind: 1
   slot: {fileID: 4495281659953633727}
   duration: 3
-  enableTemporaryPuzzleFeedback: 1
+  enableTemporaryPuzzleFeedback: 0
   speaker: {fileID: 4059530780187807981}
   insertionSource: {fileID: 3350990400380117353}
   insertionClip: {fileID: 8300000, guid: 9974304ec5d6e40de98acdd0bfb22f9a, type: 3}
-  alternateTrack: {fileID: 8300000, guid: 18cf046e28c8f43998c0172c414e4f36, type: 3}
   correctClip: {fileID: 0}
   incorrectClip: {fileID: 0}
   ritualClip: {fileID: 0}
-  lullabyClip: {fileID: 8300000, guid: 064182922af5b4aa6893c7a051cf0f1c, type: 3}
   renderers:
   - {fileID: 2217896605098780749}
 --- !u!82 &4059530780187807981

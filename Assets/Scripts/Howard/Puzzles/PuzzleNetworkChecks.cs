@@ -65,6 +65,35 @@ namespace Howard.Puzzles
             Debug.Log("Assigned local role: "+local.name);
             yield return new WaitForSeconds(.25f);
             Check(FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(l=>l.enabled)==1,"one local listener");
+            if (args.Contains("-cdAudio"))
+            {
+                deadline = Time.realtimeSinceStartup + 140;
+                // Fix the Ear in a clear projectile lane for the post-broadcast finishing check.
+                if (host)
+                {
+                    Check(NavMesh.SamplePosition(new Vector3(10, 0, -5), out var lane, 2, NavMesh.AllAreas) &&
+                        d.ear.Agent.Warp(lane.position), "open CD regression firing lane");
+                    d.ear.Agent.isStopped = true;
+                }
+                yield return DiscAudioChecks.Run(d, local);
+                if (host)
+                {
+                    yield return new WaitForSeconds(.5f);
+                    var finisher = FindObjectsByType<PuzzleItem>().Single(i => i.kind == PuzzleKind.Finisher);
+                    yield return Shoot(d.escape.parent, finisher.GetComponent<PickupItem>(), d.ear);
+                }
+                yield return new WaitUntil(() => d.ear.GetComponent<EnemySequence>().Phase == EnemyPhase.Dying);
+                yield return new WaitUntil(() => !d.ear.IsSpawned);
+                yield return new WaitUntil(() => FindObjectsByType<PuzzleItem>().Any(i => i.kind == PuzzleKind.Fragment));
+                Check(d.hand.IsSpawned, "finishing the sleeping Ear drops its fragment");
+                Debug.Log("CD AUDIO CHECKS COMPLETE " + local.name);
+                if (!host) yield return new WaitForSeconds(1);
+                else yield return new WaitUntil(() => nm.ConnectedClientsIds.Count == 1);
+                nm.Shutdown();
+                yield return new WaitForSeconds(.4f);
+                Application.Quit(0);
+                yield break;
+            }
             CheckImportedArt(d, local);
             if (host && !args.Contains("-gsShelf")) yield return StoreCollisionChecks(d);
             var mix = FindFirstObjectByType<Howard.Audio.AudioManager>().mixer;
@@ -121,7 +150,7 @@ namespace Howard.Puzzles
                 Check(d.hand.GetComponentInChildren<Animator>().GetCurrentAnimatorStateInfo(0).IsName("Base Layer.HandEnemyDeath"),"Hand recorded death state");
                 yield return new WaitUntil(()=>!d.hand.gameObject.activeSelf);
                 Check(!d.hand.IsSpawned,"client sees defeated Hand");
-                yield return new WaitUntil(()=>broadcast.speaker.clip == broadcast.lullabyClip);
+                yield return new WaitUntil(()=>broadcast.speaker.clip && broadcast.speaker.clip == d.ClipAt(Array.FindIndex(d.discs, d.Correct)));
                 Check(broadcast.speaker.spatialBlend==1,"client resolves the correct broadcast track on its spatial source");
                 yield return new WaitUntil(()=>earSequence.Phase==EnemyPhase.Sleeping);
                 Check(d.ear.IsSpawned,"client sees sleeping Ear");
@@ -214,10 +243,10 @@ namespace Howard.Puzzles
                     tester.Use(parent);
                     Check(tester.Prompt=="Testing CD…","no result before test finishes");
                     yield return new WaitForSeconds(.08f);
-                    var expected = disc==correct ? tester.lullabyClip : d.Alternate(disc) ? tester.alternateTrack : disc.music;
+                    var expected = d.ClipAt(Array.IndexOf(d.discs, disc));
                     Check(expected && tester.speaker.clip==expected && tester.speaker.spatialBlend==1,"selected track assigned to spatial tester");
                     yield return new WaitForSeconds(.32f);
-                    Check(tester.Prompt.StartsWith(disc==correct ? "Lullaby Detected" : "Not a Lullaby"),"identification result");
+                    Check(tester.Prompt == "Test Complete · Retrieve CD","finished test offers retrieval without revealing the answer");
                     tester.Use(parent);
                     Check(parent.Held==item,"retrieved original CD");
                     broadcast.Use(parent);
