@@ -40,7 +40,7 @@ namespace Howard.Progression
         {
             PlayAt(Clip(cue),point);
         }
-        internal void PlayAt(AudioClip clip, Vector3 point, AudioSource settings = null)
+        internal void PlayAt(AudioClip clip, Vector3 point, AudioSource settings = null, float volumeScale = 1f)
         {
             if (!clip) return;
             if (!settings) settings = itemSounds.GetComponent<AudioSource>();
@@ -62,7 +62,7 @@ namespace Howard.Progression
             source.rolloffMode = settings.rolloffMode;
             if (source.rolloffMode == AudioRolloffMode.Custom)
                 source.SetCustomCurve(AudioSourceCurveType.CustomRolloff,settings.GetCustomCurve(AudioSourceCurveType.CustomRolloff));
-            source.PlayOneShot(clip);
+            source.PlayOneShot(clip, volumeScale);
 #if HOWARD_PUZZLE_CHECKS
             Debug.Log($"Spatial cue {clip.name} at {point}");
 #endif

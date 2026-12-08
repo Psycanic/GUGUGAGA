@@ -1,4 +1,4 @@
 [mcp_servers.mcp-unity]
 command = "node"
 args = ["Library/PackageCache/com.gamelovers.mcp-unity@d572dc88f1b9/Server~/build/index.js"]
-env = { MCP_UNITY_SETTINGS_PATH = "/Users/howardhuo/Repo/GUGUGAGA/ProjectSettings/McpUnitySettings.json", MCP_UNITY_AUTH_TOKEN_PATH = "/Users/howardhuo/Repo/GUGUGAGA/Library/McpUnity/bridge-token" }
+env = { MCP_UNITY_SETTINGS_PATH = "E:/Repo/GUGUGAGA/ProjectSettings/McpUnitySettings.json", MCP_UNITY_AUTH_TOKEN_PATH = "E:/Repo/GUGUGAGA/Library/McpUnity/bridge-token" }
