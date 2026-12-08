@@ -10,9 +10,11 @@ namespace Howard.Interaction
         MaterialPropertyBlock properties;
 
         // A draw lasts one frame and is restricted to the selecting player's camera.
-        public void Draw(MeshRenderer[] renderers, Camera view)
+        public void Draw(MeshRenderer[] renderers, Camera view) => Draw(renderers, view, outlineMaterial);
+
+        public void Draw(MeshRenderer[] renderers, Camera view, Material material)
         {
-            if (!isActiveAndEnabled || !outlineMaterial || !view || !view.isActiveAndEnabled) return;
+            if (!isActiveAndEnabled || !material || !view || !view.isActiveAndEnabled) return;
             properties ??= new MaterialPropertyBlock();
             foreach (var renderer in renderers)
             {
@@ -21,7 +23,7 @@ namespace Howard.Interaction
                 var mesh = filter.sharedMesh;
                 if (!mesh) continue;
                 properties.SetVector(MeshCenter, mesh.bounds.center);
-                var settings = new RenderParams(outlineMaterial)
+                var settings = new RenderParams(material)
                 {
                     camera = view,
                     layer = renderer.gameObject.layer,

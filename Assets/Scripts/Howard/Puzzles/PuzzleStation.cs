@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Howard.Interaction;
 using Unity.Netcode;
 using UnityEngine;
@@ -9,6 +11,10 @@ namespace Howard.Puzzles
 
     public class PuzzleStation : NetworkBehaviour
     {
+        static readonly HashSet<PuzzleStation> spawnedStations = new();
+        public static IReadOnlyCollection<PuzzleStation> SpawnedStations => spawnedStations;
+        public static event Action SpawnedStationsChanged;
+
         public StationKind kind;
         public Transform slot;
         [Min(0)] public float duration = 3;
@@ -159,9 +165,13 @@ namespace Howard.Puzzles
             if (insertionClip && insertionClip.loadState == AudioDataLoadState.Unloaded)
                 insertionClip.LoadAudioData();
             if (ritualClip && ritualClip.loadState == AudioDataLoadState.Unloaded) ritualClip.LoadAudioData();
+            if (spawnedStations.Add(this))
+                SpawnedStationsChanged?.Invoke();
         }
         public override void OnNetworkDespawn()
         {
+            if (spawnedStations.Remove(this))
+                SpawnedStationsChanged?.Invoke();
             phase.OnValueChanged -= OnPhase;
             AudioSettings.OnAudioConfigurationChanged -= OnAudioConfigurationChanged;
             audioDeviceChanged = false;
