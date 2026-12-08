@@ -1,6 +1,7 @@
 using System;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public enum VoiceConnectionState
 {
@@ -40,6 +41,14 @@ public class VoiceChatController : MonoBehaviour
     // so a mute mid-sentence could otherwise leave the last "speaking" state stuck on.
     public bool IsLocalSpeaking => m_Voice.IsLocalSpeaking && !m_Voice.IsMuted;
     public event Action<bool> LocalSpeakingChanged;
+
+    void Update()
+    {
+        if (State == VoiceConnectionState.Connected &&
+            Keyboard.current != null &&
+            Keyboard.current.mKey.wasPressedThisFrame)
+            ToggleMute();
+    }
 
     void Awake()
     {
