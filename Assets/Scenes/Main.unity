@@ -439,6 +439,7 @@ MonoBehaviour:
   cooldown: 1.5
   noiseRadius: 8
   loudness: 1
+  squeakVolume: 1
 --- !u!65 &29268868
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -1111,7 +1112,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3.2469828
+      value: 1.5179319
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalScale.y
@@ -1123,19 +1124,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -0.935
+      value: 12.822
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 4.672
+      value: -1.8959999
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 16.948
+      value: 1.12
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.7071068
+      value: 0.99983585
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalRotation.x
@@ -1143,7 +1144,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.7071068
+      value: -0.018120633
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalRotation.z
@@ -1155,7 +1156,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
-      value: -90
+      value: -2.077
       objectReference: {fileID: 0}
     - target: {fileID: 3670992519103077247, guid: 8dc723551c0974e63aea13b40b58de78, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
@@ -2402,6 +2403,30 @@ MonoBehaviour:
   gripHeightDifference: 0.08
   duration: 0.65
   babyVisual: {fileID: 1811854415}
+  solidLayers:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  bodyRadius: 0.32
+  clearance: 0.025
+  extensionSpeed: 2.5
+--- !u!114 &410000055
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1446558025}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44e4667bd8e154dbd87620d5f1cafc46, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Howard.Audio.FootstepSurface
+  wet: 0
+  squeaky: 1
+  cooldown: 1.5
+  noiseRadius: 8
+  loudness: 1
+  squeakVolume: 1
 --- !u!1001 &416836900
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2436,15 +2461,15 @@ PrefabInstance:
       objectReference: {fileID: 527562771}
     - target: {fileID: 5775565439306547553, guid: 44b5e7b855441466097536ade7bf4186, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 4.412
+      value: 11.077
       objectReference: {fileID: 0}
     - target: {fileID: 5775565439306547553, guid: 44b5e7b855441466097536ade7bf4186, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.726
+      value: 0.3
       objectReference: {fileID: 0}
     - target: {fileID: 5775565439306547553, guid: 44b5e7b855441466097536ade7bf4186, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 11.031
+      value: 14.896
       objectReference: {fileID: 0}
     - target: {fileID: 5775565439306547553, guid: 44b5e7b855441466097536ade7bf4186, type: 3}
       propertyPath: m_LocalRotation.w
@@ -5124,43 +5149,43 @@ MonoBehaviour:
   drawGizmos: 1
   gizmoColor: {r: 0.18, g: 0.85, b: 1, a: 1}
   spawnMode: 2
-  totalSpawnCount: 40
+  totalSpawnCount: 230
   prefabEntries:
   - prefab: {fileID: 2765997963182208546, guid: 1f71c4614bfa94b9bb04368ce98351b1, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 65
     weight: 0.1
   - prefab: {fileID: 8675589707034373225, guid: a6aa41abdae04409b8943d4385391f81, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 27
     weight: 0.1
   - prefab: {fileID: 4665915848883790640, guid: ce70cdda63a4b4e23be7b5621bf7da2e, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 28
     weight: 0.1
   - prefab: {fileID: 6968849964459139941, guid: 34a731171378249368f310bc8a1e0f0c, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 38
     weight: 0.1
   - prefab: {fileID: 3048034814564237352, guid: 822483b63ce9e4fddb346a70f9e27fb2, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 28
     weight: 0.1
   - prefab: {fileID: 4016052531139093727, guid: be0079b57547b44d0b4e62c7178e9a5b, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 24
     weight: 0.1
   - prefab: {fileID: 1795345333981071656, guid: 092ee62a1dba94c938e442a81e0a1caa, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 30
     weight: 0.1
   - prefab: {fileID: 4810160955696998456, guid: 69a23bccce4f44c82851da1586f72de3, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 24
     weight: 0.1
   - prefab: {fileID: 4294673662869415185, guid: 65e9d56b5fa2d4ef387e69da7e4f0e2f, type: 3}
     generationMode: 1
-    fixedCount: 2
+    fixedCount: 41
     weight: 0.2
   - prefab: {fileID: 4190377952640573344, guid: 518b040e845694cbc8069a9ac3ca6d14, type: 3}
     generationMode: 0
@@ -7339,7 +7364,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 44.36
+      value: -20.825344
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalPosition.y
@@ -7347,23 +7372,23 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 27.53
+      value: 29.91868
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 1
+      value: 0.006897035
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0
+      value: 0.9999763
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalRotation.z
-      value: 0
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -7371,7 +7396,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
+      value: 179.21
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: c2c64c2ca62fbbf4c8f5580817714c7c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
@@ -9540,23 +9565,7 @@ MonoBehaviour:
   cooldown: 1.5
   noiseRadius: 8
   loudness: 1
---- !u!114 &410000055
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1446558025}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 44e4667bd8e154dbd87620d5f1cafc46, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::Howard.Audio.FootstepSurface
-  wet: 0
-  squeaky: 1
-  cooldown: 1.5
-  noiseRadius: 8
-  loudness: 1
+  squeakVolume: 1
 --- !u!65 &1270170112
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -10864,6 +10873,9 @@ MonoBehaviour:
   groundLayers:
     serializedVersion: 2
     m_Bits: 4294967295
+  groundProbeLift: 0.12
+  groundProbeDepth: 0.26
+  triggerProbeRadius: 0.08
   stride: 1.6
 --- !u!1 &1521187951
 GameObject:
