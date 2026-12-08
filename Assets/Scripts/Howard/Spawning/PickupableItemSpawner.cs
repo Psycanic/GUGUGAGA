@@ -12,15 +12,28 @@ namespace Howard.Spawning
     [RequireComponent(typeof(NetworkObject))]
     public class PickupableItemSpawner : NetworkBehaviour
     {
-        enum Mode { FixedCounts, WeightedRandom }
+        enum Mode { FixedCounts = 0, WeightedRandom = 1, Mixed = 2 }
+        enum EntryGenerationMode { FixedCount = 0, WeightedRandom = 1 }
 
         [Serializable] class Entry
         {
             public PickupItem prefab;
+            [Tooltip("Used only in Mixed mode. Fixed entries are processed before any weighted selections.")]
+            [InspectorName("Entry Generation Mode")] public EntryGenerationMode generationMode;
+            [Tooltip("Requested quantity. Placement can fail when no valid physical shelf space remains.")]
             [Min(0)] public int fixedCount = 2;
+            [Tooltip("Relative selection weight, not a guaranteed final percentage. Zero is never selected.")]
             [Min(0)] public float weight = 1;
             [NonSerialized] public SpawnPlacementValidator geometry;
             [NonSerialized] public int spawned, requested;
+        }
+
+        [Serializable] class SpawnStatistics
+        {
+            public long requestedTotal, requestedFixed, requestedWeighted;
+            public int spawnedFixed, spawnedWeighted;
+            public long failedFixed, failedWeighted;
+            public int actualTotal;
         }
 
         [Header("Spawn area (world units in the area's rotated axes)")]
@@ -28,7 +41,9 @@ namespace Howard.Spawning
         [SerializeField] bool drawGizmos = true;
         [SerializeField] Color gizmoColor = Color.cyan;
         [Header("Spawn configuration")]
+        [Tooltip("Mixed places fixed items first, then fills the remaining requested slots using weighted entries.")]
         [SerializeField] Mode spawnMode;
+        [Tooltip("Weighted Random target, or Mixed total including configured fixed quantities. Failed fixed placements are not replaced.")]
         [SerializeField, Min(0)] int totalSpawnCount = 6;
         [SerializeField] List<Entry> prefabEntries = new();
         [SerializeField] bool useRandomSeed = true;
@@ -51,6 +66,8 @@ namespace Howard.Spawning
         [SerializeField] bool spawnAutomatically = true;
         [Tooltip("Live server count; maintained by the spawner.")]
         [SerializeField] int runtimeSpawnedCount;
+        [Tooltip("Last generation diagnostics, maintained by the server. Requested counts include items that did not fit.")]
+        [SerializeField] SpawnStatistics lastGeneration = new();
 
         readonly List<PickupItem> managed = new();
         bool generated, busy;
@@ -74,8 +91,90 @@ namespace Howard.Spawning
         public void Spawn()
         {
             if (!CanManage || generated || busy) return;
+            if (!ValidateMixedForSpawn()) return;
             generated = busy = true;
             StartCoroutine(Generate());
+        }
+
+        // Legacy modes deliberately ignore generationMode and keep their original selection order.
+        bool IsFixed(Entry entry) => spawnMode == Mode.FixedCounts ||
+            (spawnMode == Mode.Mixed && entry.generationMode == EntryGenerationMode.FixedCount);
+
+        Entry SelectEntry(long request, long fixedTotal, double weightSum, ref int fixedIndex, System.Random rng)
+        {
+            if (spawnMode == Mode.WeightedRandom || (spawnMode == Mode.Mixed && request >= fixedTotal))
+            {
+                if (weightSum <= 0) return null;
+                double roll = rng.NextDouble() * weightSum;
+                Entry selected = null;
+                foreach (var candidate in prefabEntries)
+                {
+                    if (candidate == null || !(candidate.weight > 0) || !float.IsFinite(candidate.weight)) continue;
+                    if (spawnMode == Mode.Mixed && candidate.generationMode != EntryGenerationMode.WeightedRandom) continue;
+                    selected = candidate;
+                    roll -= candidate.weight;
+                    if (roll < 0) break;
+                }
+                return selected;
+            }
+            while (prefabEntries[fixedIndex] == null ||
+                   (spawnMode == Mode.Mixed && !IsFixed(prefabEntries[fixedIndex])) ||
+                   prefabEntries[fixedIndex].requested >= prefabEntries[fixedIndex].fixedCount) fixedIndex++;
+            return prefabEntries[fixedIndex];
+        }
+
+        string MixedConfigurationError(bool validatePrefabs, out long fixedTotal, out double weightSum)
+        {
+            fixedTotal = 0;
+            weightSum = 0;
+            if (totalSpawnCount < 0) return "Total Spawn Count must be nonnegative.";
+            if (prefabEntries == null) return "Prefab Entries list is missing.";
+            for (int i = 0; i < prefabEntries.Count; i++)
+            {
+                var entry = prefabEntries[i];
+                string label = $"Entry {i + 1} ({entry?.prefab?.name ?? "missing prefab"})";
+                if (entry == null || !entry.prefab) return $"{label}: assign a pickupable prefab.";
+                if (entry.fixedCount < 0) return $"{label}: Fixed Count must be nonnegative.";
+                if (entry.weight < 0 || !float.IsFinite(entry.weight))
+                    return $"{label}: Weight must be finite and nonnegative.";
+                switch (entry.generationMode)
+                {
+                    case EntryGenerationMode.FixedCount: fixedTotal += entry.fixedCount; break;
+                    case EntryGenerationMode.WeightedRandom: weightSum += entry.weight; break;
+                    default: return $"{label}: unknown Entry Generation Mode.";
+                }
+                if (!validatePrefabs) continue;
+                if (entry.prefab.gameObject.scene.IsValid() || entry.prefab.transform.parent != null ||
+                    !entry.prefab.enabled || !entry.prefab.gameObject.activeSelf ||
+                    !entry.prefab.TryGetComponent<NetworkObject>(out _) ||
+                    !entry.prefab.TryGetComponent<NetworkTransform>(out _))
+                    return $"{label}: use an active prefab with PickupItem, NetworkObject and NetworkTransform on its root.";
+                if (!NetworkManager.NetworkConfig.Prefabs.Contains(entry.prefab.gameObject))
+                    return $"{label}: prefab is not registered in NGO NetworkPrefabs.";
+                entry.geometry = SpawnPlacementValidator.Measure(entry.prefab.gameObject);
+                if (entry.geometry == null) return $"{label}: unsupported collider geometry or missing root Rigidbody.";
+            }
+            if (fixedTotal > totalSpawnCount)
+                return $"Configured Fixed Count total {fixedTotal} exceeds Total Spawn Count {totalSpawnCount}.";
+            if (fixedTotal < totalSpawnCount && weightSum <= 0)
+                return $"{totalSpawnCount - fixedTotal} remaining slots require at least one valid Weighted Random entry with positive Weight.";
+            return null;
+        }
+
+        bool ValidateMixedForSpawn()
+        {
+            if (spawnMode != Mode.Mixed) return true;
+            var error = MixedConfigurationError(true, out _, out _);
+            if (error == null) return true;
+            Debug.LogError($"Mixed spawn configuration: {error} No items spawned.", this);
+            return false;
+        }
+
+        void OnValidate()
+        {
+            if (spawnMode != Mode.Mixed) return;
+            var error = MixedConfigurationError(false, out _, out _);
+            if (error != null) Debug.LogWarning($"Mixed spawn configuration: {error}", this);
         }
 
         List<BoxCollider> Surfaces()
@@ -156,6 +255,12 @@ namespace Howard.Spawning
             {
                 if (e == null) continue;
                 e.requested = e.spawned = 0;
+                if (spawnMode == Mode.Mixed)
+                {
+                    if (IsFixed(e)) fixedTotal += e.fixedCount;
+                    else weightSum += e.weight;
+                    continue; // Geometry was validated before starting or clearing managed items.
+                }
                 e.geometry = null;
                 fixedTotal += Mathf.Max(0, e.fixedCount);
                 if (e.weight < 0 || !float.IsFinite(e.weight)) Debug.LogWarning("Invalid spawn weight excluded.", this);
@@ -172,35 +277,29 @@ namespace Howard.Spawning
             }
 
             long count = spawnMode == Mode.FixedCounts ? fixedTotal : Mathf.Max(0,totalSpawnCount);
+            lastGeneration = new SpawnStatistics
+            {
+                requestedTotal = count,
+                requestedFixed = spawnMode == Mode.WeightedRandom ? 0 : fixedTotal,
+                requestedWeighted = spawnMode == Mode.FixedCounts ? 0 : count - (spawnMode == Mode.Mixed ? fixedTotal : 0)
+            };
             int[] failures = new int[4];
             int fixedIndex = 0, budget = 0;
             for (long n = 0; n < count && (surfaces.Count > 0 || regions.Length > 0); n++)
             {
                 if (!CanManage) yield break;
-                Entry e;
-                if (spawnMode == Mode.WeightedRandom)
-                {
-                    if (weightSum <= 0) break;
-                    double roll = rng.NextDouble() * weightSum;
-                    e = null;
-                    foreach (var candidate in prefabEntries)
-                    {
-                        if (candidate == null || !(candidate.weight > 0) || !float.IsFinite(candidate.weight)) continue;
-                        e = candidate;
-                        roll -= candidate.weight;
-                        if (roll < 0) break;
-                    }
-                }
-                else
-                {
-                    while (prefabEntries[fixedIndex] == null ||
-                           prefabEntries[fixedIndex].requested >= prefabEntries[fixedIndex].fixedCount) fixedIndex++;
-                    e = prefabEntries[fixedIndex];
-                }
+                var e = SelectEntry(n, fixedTotal, weightSum, ref fixedIndex, rng);
+                if (e == null) break;
                 e.requested++;
                 for (int attempt = 0; attempt < Mathf.Clamp(maxPlacementAttempts,1,256); attempt++)
                 {
-                    if (++budget >= 48) { budget = 0; yield return null; Physics.SyncTransforms(); }
+                    if (++budget >= 48)
+                    {
+                        budget = 0;
+                        yield return null;
+                        if (!CanManage) yield break;
+                        Physics.SyncTransforms();
+                    }
                     if (e.geometry == null) break;
                     ShelfSpawnSurface region = null;
                     BoxCollider board = null;
@@ -226,15 +325,23 @@ namespace Howard.Spawning
                     managed.Add(item);
                     if (region) { occupancy[selected]++; levelCounts[region.level]++; }
                     e.spawned++;
+                    if (IsFixed(e)) lastGeneration.spawnedFixed++;
+                    else lastGeneration.spawnedWeighted++;
                     runtimeSpawnedCount = managed.Count;
                     Physics.SyncTransforms();
                     break;
                 }
             }
 
-            var report = new System.Text.StringBuilder($"Spawned {managed.Count}/{count}, unplaced {count-managed.Count}. Boards/regions: {surfaces.Count + regions.Length}. Rejected attempts: footprint {failures[1]}, volume {failures[2]}, collision {failures[3]}.");
+            lastGeneration.actualTotal = managed.Count;
+            lastGeneration.failedFixed = lastGeneration.requestedFixed - lastGeneration.spawnedFixed;
+            lastGeneration.failedWeighted = lastGeneration.requestedWeighted - lastGeneration.spawnedWeighted;
+            var report = new System.Text.StringBuilder($"Spawned {managed.Count}/{count}, unplaced {count-managed.Count}. " +
+                $"Fixed: requested {lastGeneration.requestedFixed}, spawned {lastGeneration.spawnedFixed}, failed {lastGeneration.failedFixed}. " +
+                $"Weighted: requested {lastGeneration.requestedWeighted}, spawned {lastGeneration.spawnedWeighted}, failed {lastGeneration.failedWeighted}. " +
+                $"Boards/regions: {surfaces.Count + regions.Length}. Rejected attempts: footprint {failures[1]}, volume {failures[2]}, collision {failures[3]}.");
             foreach (var e in prefabEntries)
-                if (e != null) report.Append($" {e.prefab?.name ?? "(missing)"}: {e.spawned}/{(spawnMode == Mode.FixedCounts ? Mathf.Max(0,e.fixedCount) : e.requested)}.");
+                if (e != null) report.Append($" {e.prefab?.name ?? "(missing)"}: {e.spawned}/{(IsFixed(e) ? Mathf.Max(0,e.fixedCount) : e.requested)}.");
             Debug.Log(report.ToString(), this);
             busy = false;
         }
@@ -267,7 +374,11 @@ namespace Howard.Spawning
         }
 
         [ContextMenu("Regenerate managed items (server Play Mode)")]
-        public void Regenerate() { if (TryClear()) Spawn(); }
+        public void Regenerate()
+        {
+            if (!CanManage || busy || !ValidateMixedForSpawn()) return;
+            if (TryClear()) Spawn();
+        }
 
         public override void OnNetworkDespawn()
         {
