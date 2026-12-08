@@ -38,7 +38,7 @@ namespace Howard.Interaction
                 itemNameLabel.text = displayName;
                 lastName = displayName;
             }
-            actionLabel.text = station ? $"[{source.UseKeyLabel}] Use" : "[F] Pick Up";
+            actionLabel.text = station ? $"[{source.UseKeyLabel}] Use" : "[Left Click] Pick Up";
             outline.Draw(station ? station.renderers : target.OutlineRenderers, source.ViewCamera);
         }
 
