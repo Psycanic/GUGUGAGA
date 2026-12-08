@@ -21,6 +21,8 @@ public readonly struct PartyContext
 
 public class PartySessionService
 {
+    public static PartyContext? CurrentParty { get; private set; }
+
     /// <summary>Raised after a party is successfully created or joined.</summary>
     public static event Action<PartyContext> PartyJoined;
 
@@ -38,7 +40,7 @@ public class PartySessionService
         options.WithRelayNetwork();
         
         var session = await MultiplayerService.Instance.CreateSessionAsync(options);
-        PartyJoined?.Invoke(new PartyContext(session.Id, session.Code));
+        SetCurrentParty(new PartyContext(session.Id, session.Code));
         return session.Code;
     }
 
@@ -58,8 +60,14 @@ public class PartySessionService
         options.WithPlayerName();
 
         var session = await MultiplayerService.Instance.JoinSessionByCodeAsync(code.Trim(), options);
-        PartyJoined?.Invoke(new PartyContext(session.Id, session.Code));
+        SetCurrentParty(new PartyContext(session.Id, session.Code));
         return session.Code;
+    }
+
+    static void SetCurrentParty(PartyContext party)
+    {
+        CurrentParty = party;
+        PartyJoined?.Invoke(party);
     }
 
     static async Task EnsureServicesReadyAsync()

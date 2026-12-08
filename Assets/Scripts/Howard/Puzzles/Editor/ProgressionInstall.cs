@@ -8,7 +8,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Audio;
-using UnityEngine.UI;
 
 namespace Howard.Puzzles.Editor
 {
@@ -26,9 +25,14 @@ namespace Howard.Puzzles.Editor
             {
                 foreach (var name in new[]{"MotherFragment","FinishingItem"})
                     SaveIdentity(AssetDatabase.LoadAssetAtPath<GameObject>(Folder+name+".prefab"));
+                bool changed = false;
                 if (!d.escape.parent.GetComponent<WorldAudioEmitter>())
                 {
                     Emitter(d.escape.parent.gameObject);
+                    changed = true;
+                }
+                if (changed)
+                {
                     EditorSceneManager.MarkSceneDirty(scene);
                     EditorSceneManager.SaveScene(scene);
                 }
@@ -84,14 +88,6 @@ namespace Howard.Puzzles.Editor
             var canvas = Object.FindFirstObjectByType<PickupPrompt>().GetComponentInParent<Canvas>().transform;
             escape.progressText = Label(canvas,"Fragment Progress","0/2 Fragments Collected",new(.5f,.94f));
             escape.statusText = Label(canvas,"Exit Status","",new(.5f,.88f));
-            var panel = new GameObject("Victory Panel",typeof(RectTransform),typeof(Image));
-            panel.transform.SetParent(canvas,false);
-            var rect = (RectTransform)panel.transform;
-            rect.sizeDelta=new(550,115);
-            panel.GetComponent<Image>().color=new(.06f,.04f,.09f,.94f);
-            Label(rect,"Completion Message","You escaped together",new(.5f,.5f));
-            escape.victoryPanel = panel;
-            panel.SetActive(false);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
         }
