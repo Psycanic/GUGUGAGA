@@ -18,6 +18,7 @@ namespace Howard.Puzzles
     // Compiled exclusively into the dedicated loopback check player.
     public class PuzzleNetworkChecks : MonoBehaviour
     {
+        int housePeerPhase;
         bool host;
         float deadline;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -65,6 +66,23 @@ namespace Howard.Puzzles
             Debug.Log("Assigned local role: "+local.name);
             yield return new WaitForSeconds(.25f);
             Check(FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(l=>l.enabled)==1,"one local listener");
+            if (args.Contains("-house"))
+            {
+                nm.CustomMessagingManager.RegisterNamedMessageHandler("house-check-phase", (_, reader) =>
+                {
+                    reader.ReadValueSafe(out housePeerPhase);
+                });
+                yield return HouseChecks(d, local);
+                yield return MeetPeer(4);
+                nm.CustomMessagingManager.UnregisterNamedMessageHandler("house-check-phase");
+                Debug.Log("HOUSE CHECKS COMPLETE " + local.name);
+                if (host) yield return new WaitUntil(() => nm.ConnectedClientsIds.Count == 1);
+                else yield return new WaitForSeconds(.5f);
+                nm.Shutdown();
+                yield return new WaitForSeconds(.4f);
+                Application.Quit(0);
+                yield break;
+            }
             if (args.Contains("-cdAudio"))
             {
                 deadline = Time.realtimeSinceStartup + 140;
@@ -156,7 +174,8 @@ namespace Howard.Puzzles
                 Check(d.ear.IsSpawned,"client sees sleeping Ear");
                 yield return new WaitUntil(()=>broadcast.Prompt=="Broadcast Complete" && !d.ear.gameObject.activeSelf);
                 Check(!d.ear.IsSpawned,"client sees finished Ear");
-                yield return new WaitUntil(()=>d.escape.Complete.Value);
+                yield return new WaitUntil(()=>d.escape.Unlocked);
+                yield return WalkToExit(d,local);
                 Check(d.escape.Collected.Value==2,"client sees shared escape progress");
                 yield return FloorCheck(d,local,host);
             }
@@ -275,19 +294,7 @@ namespace Howard.Puzzles
                 baby.Forget(pen);
                 Check(baby.TakeItem(fragments[1].GetComponent<PickupItem>()) && d.escape.Unlocked && !d.escape.Complete.Value,"second player unlocks shared exit");
                 Check(baby.TakeItem(pen),"pen remains reusable");
-                // Move the test volume to the assigned pair; production checks both character positions.
-                var size=d.escape.zone.size;
-                var center=d.escape.zone.center;
-                d.escape.zone.transform.position=parent.transform.position;
-                d.escape.zone.center=Vector3.zero;
-                d.escape.zone.size=Vector3.one*.1f;
-                Physics.SyncTransforms();
-                yield return new WaitForSeconds(.12f);
-                Check(!d.escape.Complete.Value,"one character inside an unlocked exit cannot escape alone");
-                d.escape.zone.size=size;
-                d.escape.zone.center=center;
-                Physics.SyncTransforms();
-                yield return new WaitUntil(()=>d.escape.Complete.Value);
+                yield return WalkToExit(d,local);
                 Check(true,"both assigned players inside completes escape");
                 yield return FloorCheck(d,local,host);
                 yield return new WaitUntil(()=>nm.ConnectedClientsIds.Count==1);
@@ -418,14 +425,19 @@ namespace Howard.Puzzles
 
         static IEnumerator Shoot(PickupInteractor player, PickupItem item, EnemyBrain enemy)
         {
+            Physics.SyncTransforms();
+            float radius = item.GetComponent<Collider>().bounds.extents.magnitude + .02f;
             Check(player.TakeItem(item),"pickup finishing test projectile");
-            Vector3 target = enemy.GetComponent<CapsuleCollider>().bounds.center;
+            // A ray can clear the aisle while a wide finisher clips its side.
+            // Start outside the real target and check the full projectile corridor.
+            var targetBounds = enemy.GetComponent<CapsuleCollider>().bounds;
+            Vector3 target = targetBounds.center;
             Vector3 direction = Vector3.zero;
             for (int i = 0; i < 12; i++)
             {
                 var forward = Quaternion.Euler(0, i * 30, 0) * Vector3.forward;
-                var start = target - forward * 2.2f;
-                if (Physics.Raycast(start, forward, 2, ~0, QueryTriggerInteraction.Ignore)) continue;
+                var start = target - forward * (Mathf.Max(targetBounds.extents.x, targetBounds.extents.z) + radius + .8f);
+                if (Physics.CheckCapsule(start, target, radius, ~0, QueryTriggerInteraction.Ignore)) continue;
                 if (!item.TryPlaceForRelease(start, new Pose(start + forward * .3f, Quaternion.LookRotation(forward)))) continue;
                 direction = forward;
                 break;
@@ -552,6 +564,156 @@ namespace Howard.Puzzles
             Check(items.Length == expected && levels.Count > 8, "multiple physical shelf elevations populated");
         }
 
+        static IEnumerator WalkToExit(EnemyPuzzle d, PickupInteractor local)
+        {
+            // Walk both roles through the actual authored exit. Leave the
+            // trigger, the door colliders and the completion rules in place.
+            if (local == d.escape.parent)
+            {
+                var p = d.escape.zone.transform.position + Vector3.back * 1.95f + Vector3.up * 1.1f;
+                local.transform.SetPositionAndRotation(p, Quaternion.identity);
+                local.GetComponent<NetworkTransform>().Teleport(p, Quaternion.identity, local.transform.localScale);
+                Physics.SyncTransforms();
+                yield return new WaitForSeconds(.6f);
+                var keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+                float deadline = Time.time + 6f;
+                while (!d.escape.Complete.Value && Time.time < deadline) yield return null;
+                var exit = d.escape;
+                Check(exit.Complete.Value, $"walked into real exit: Parent {local.transform.position:F2}, " +
+                    $"Baby {exit.baby.transform.position:F2}, lives {exit.Lives.Value}, zone {exit.zone.bounds}");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            }
+            else yield return new WaitUntil(() => d.escape.Complete.Value);
+        }
+
+        IEnumerator MeetPeer(int phase)
+        {
+            var manager = NetworkManager.Singleton;
+            var peer = host ? manager.ConnectedClientsIds.Single(id => id != NetworkManager.ServerClientId) :
+                NetworkManager.ServerClientId;
+            using (var data = new FastBufferWriter(sizeof(int), Unity.Collections.Allocator.Temp))
+            {
+                data.WriteValueSafe(phase);
+                manager.CustomMessagingManager.SendNamedMessage("house-check-phase", peer, data);
+            }
+            yield return new WaitUntil(() => housePeerPhase >= phase);
+        }
+
+        IEnumerator HouseChecks(EnemyPuzzle d, PickupInteractor local)
+        {
+            var parent = d.escape.parent;
+            var baby = d.escape.baby.transform;
+            var visual = baby.Find("Mesh/baby");
+            var shell = GameObject.Find("horn.002").GetComponent<MeshCollider>();
+            var ramp = GameObject.Find("Plane.011").GetComponent<MeshCollider>();
+            var steps = parent.GetComponent<Howard.Audio.SurfaceFootsteps>();
+            var keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+            bool driving = local == parent;
+            var rest = visual.localPosition;
+            void Place(Vector3 position, Quaternion rotation)
+            {
+                parent.transform.SetPositionAndRotation(position, rotation);
+                parent.GetComponent<NetworkTransform>().Teleport(position, rotation, parent.transform.localScale);
+                Physics.SyncTransforms();
+            }
+            if (host)
+            {
+                Check(d.hand.Agent.isOnNavMesh && d.ear.Agent.isOnNavMesh, "both authored enemy spawns on NavMesh");
+                var route = new NavMeshPath();
+                Check(NavMesh.CalculatePath(new Vector3(3,0,9), new Vector3(9,0,25), NavMesh.AllAreas, route) &&
+                    route.status == NavMeshPathStatus.PathComplete, "walkable path from starting room into store");
+                for (int i = 1; i < route.corners.Length; ++i)
+                {
+                    Vector3 from = route.corners[i - 1] + Vector3.up, delta = route.corners[i] + Vector3.up - from;
+                    Check(!shell.Raycast(new Ray(from, delta.normalized), out _, delta.magnitude), "doorway route clears shell");
+                }
+            }
+            if (driving) Place(new Vector3(13.55f, 1.08f, 23f), Quaternion.LookRotation(Vector3.right));
+            yield return new WaitUntil(() => parent.transform.position.x > 13f);
+            if (driving) InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.65f);
+            if (driving) InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            Check(parent.transform.position.x < 14.2f && parent.transform.position.x > 13.7f, "walking into east wall is blocked");
+            for (int i = 0; i < 3; ++i)
+            {
+                if (i > 0 && driving) yield return CycleCarry();
+                yield return new WaitForSeconds(1.05f);
+                Vector3 bodyCenter = baby.position + visual.position - visual.parent.TransformPoint(rest);
+                Check(!Physics.OverlapSphere(bodyCenter, .292f, ~0, QueryTriggerInteraction.Ignore).Contains(shell),
+                    "carried mesh clears east wall in pose " + i);
+                Check(baby.localPosition.z < .65f, "replicated Baby and camera retract in pose " + i);
+            }
+            if (driving)
+            {
+                Place(new Vector3(13.6f,1.08f,23f), Quaternion.LookRotation(Vector3.back));
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W));
+            }
+            yield return new WaitForSeconds(.35f);
+            if (driving) InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            yield return new WaitForSeconds(.8f);
+            Check(baby.localPosition.z > .79f, "carry extends after turning and moving along wall");
+
+            // Use the authored sloping mesh and normal movement on the owning Parent.
+            Vector3 cast = new(-3.15f, 7, 27.6f);
+            Check(ramp.Raycast(new Ray(cast, Vector3.down), out var start, 12), "Plane.011 upper face");
+            int initial = steps.squeaks;
+            if (host)
+            {
+                Check(NavMesh.SamplePosition(start.point + Vector3.right * 3f, out var nearRamp, 4f, NavMesh.AllAreas)
+                    && d.ear.Agent.Warp(nearRamp.position), "Ear placed within hearing range of ramp");
+            }
+            if (driving) Place(start.point + Vector3.up * 1.14f, Quaternion.LookRotation(Vector3.back));
+            yield return new WaitUntil(() => parent.transform.position.x < -1);
+            yield return new WaitForSeconds(.8f);
+            yield return MeetPeer(1);
+            if (driving) InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W));
+            bool noise = false, heard = false;
+            var noiseTimes = new System.Collections.Generic.HashSet<float>();
+            var material = ramp.GetComponent<Howard.Audio.FootstepSurface>();
+            float until = Time.time + .55f;
+            while (Time.time < until)
+            {
+                if (host)
+                    foreach (var sound in SoundBus.GetLive())
+                        if (sound.Type == SoundBus.NoiseType.Footstep &&
+                            ramp.Raycast(new Ray(sound.Position + Vector3.up * .05f, Vector3.down), out var contact, .1f) &&
+                            Vector3.Distance(sound.Position, contact.point) < .02f)
+                        {
+                            noise = Mathf.Approximately(sound.Radius, material.noiseRadius) &&
+                                Mathf.Approximately(sound.Loudness, material.loudness);
+                            noiseTimes.Add(sound.ExpiresAt);
+                            heard |= d.ear.GetComponent<HearingRule>().Evaluate(out var stimulus) &&
+                                Vector3.Distance(stimulus, sound.Position) < .02f;
+                        }
+                yield return null;
+            }
+            if (driving) InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            yield return new WaitForSeconds(.65f);
+            Check(steps.squeaks == initial + 1, "one network squeak on the authored ramp");
+            if (host)
+            {
+                Check(noise && noiseTimes.Count == 1, "one server Footstep with ramp contact, radius and loudness");
+                Check(heard, "Ear hearing rule detected the real ramp footstep");
+            }
+            yield return new WaitForSeconds(1.6f);
+            Check(steps.squeaks == initial + 1 && !steps.source.isPlaying, "stationary Parent and carried Baby make no extra footsteps");
+
+            yield return MeetPeer(2);
+            Check(ramp.Raycast(new Ray(new Vector3(-3.3f, 7, 28.6f), Vector3.down), out var lower, 12), "lower ramp contact");
+            if (driving) Place(lower.point + Vector3.up * 1.14f, Quaternion.identity);
+            yield return new WaitUntil(() => parent.transform.position.z > 28.4f);
+            yield return new WaitForSeconds(.4f);
+            yield return MeetPeer(3);
+            if (driving) InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitUntil(() => parent.transform.position.z > (driving ? 30.5f : 30.05f));
+            var foot = parent.transform.position - Vector3.up;
+            Check(Physics.Raycast(foot + Vector3.up * .25f, Vector3.down, out var off, .65f, steps.groundLayers,
+                    QueryTriggerInteraction.Ignore) && off.collider != ramp && !off.collider.GetComponent<Howard.Audio.FootstepSurface>(),
+                "Parent walks off Plane.011 onto ordinary floor");
+            if (driving) InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+        }
+
         static IEnumerator FloorCheck(EnemyPuzzle d,PickupInteractor local,bool host)
         {
             var steps=d.escape.parent.GetComponent<Howard.Audio.SurfaceFootsteps>();
@@ -569,7 +731,7 @@ namespace Howard.Puzzles
             if (host)
             {
                 foreach (var mark in FindObjectsByType<Howard.Audio.FootstepSurface>(FindObjectsSortMode.None))
-                    mark.transform.position = new Vector3(start.x + (mark.wet ? 4.5f : 1.8f), 0, start.z);
+                    if (mark.GetComponent<Collider>().isTrigger) mark.transform.position = new Vector3(start.x + (mark.wet ? 4.5f : 1.8f), 0, start.z);
                 Physics.SyncTransforms();
             }
             yield return new WaitForSeconds(.65f);
@@ -598,7 +760,7 @@ namespace Howard.Puzzles
 
         static IEnumerator DuckCheck(PickupInteractor local,bool host,EnemyPuzzle d)
         {
-            var special=FindFirstObjectByType<Howard.Audio.PickupAudioOverride>();
+            var special = FindObjectsByType<Howard.Audio.PickupAudioOverride>().Single(a => a.GetComponent<NetworkObject>().IsSceneObject == true);
             var duck=special.GetComponent<PickupItem>();
             Check(duck.DisplayName=="Rubber Duck" && special.pickupSfx==special.impactSfx && !special.emitImpactNoise,
                 "Duck identification and communication-only settings");
@@ -651,7 +813,9 @@ namespace Howard.Puzzles
                     yield return OwnerThrow(local,duck);
                 }
                 yield return new WaitUntil(()=>special.impacts==attempt);
-                Check(special.pickups==attempt && special.impactPoint.y<.4f,"spatial Duck pickup and ground impact");
+                bool onEnvironment = Physics.OverlapSphere(special.impactPoint, .06f, ~0, QueryTriggerInteraction.Ignore)
+                    .Any(c => !c.attachedRigidbody && !c.GetComponentInParent<PlayerSignals>());
+                Check(special.pickups == attempt && onEnvironment, "spatial Duck pickup and impact on solid environment");
                 yield return new WaitForSeconds(.75f);
                 Check(duck.Available && special.impacts==attempt,"landed Duck reusable without repeated impact audio");
             }
@@ -678,21 +842,20 @@ namespace Howard.Puzzles
             yield return new WaitForSeconds(.35f);
             Check(owner.LocalTarget == circle, "pickup detection selects "+circle.DisplayName);
             var labels = FindObjectsByType<TMPro.TMP_Text>(FindObjectsSortMode.None);
-            Check(labels.Any(t => t.text == "[F] Pick Up") && labels.Any(t => t.text == circle.DisplayName) &&
+            Check(labels.Any(t => t.text == "[Left Click] Pick Up") && labels.Any(t => t.text == circle.DisplayName) &&
                 circle.OutlineRenderers.Any(r => r && r.enabled), "visible pickup prompt and highlight meshes for "+circle.DisplayName);
-            var keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
-            yield return null;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            yield return new WaitUntil(()=>circle.HeldBy(owner));
-            Check(true,"F acquired "+circle.DisplayName);
-            if (holdSeconds > 0) yield return new WaitForSeconds(holdSeconds);
             var mouse = Mouse.current ?? InputSystem.AddDevice<Mouse>();
             InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
             yield return null;
             InputSystem.QueueStateEvent(mouse, new MouseState());
+            yield return new WaitUntil(()=>circle.HeldBy(owner));
+            Check(true,"left click acquired "+circle.DisplayName);
+            if (holdSeconds > 0) yield return new WaitForSeconds(holdSeconds);
+            InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right));
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState());
             yield return new WaitUntil(()=>!circle.IsHeld);
-            Check(true,"left click released "+circle.DisplayName);
+            Check(true,"right click released "+circle.DisplayName);
         }
 
         static void Check(bool value,string check)

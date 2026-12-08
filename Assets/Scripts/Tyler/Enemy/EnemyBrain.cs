@@ -56,9 +56,17 @@ public class EnemyBrain : NetworkBehaviour
             return;
         }
 
+        // Enabling an agent can snap it immediately. Validate the authored
+        // position first so a spawn beside a wall cannot snap through it.
+        Vector3 spawn = transform.position;
+        if (!NavMesh.SamplePosition(spawn, out var hit, spawnSnapDistance, m_Agent.areaMask) ||
+            SpawnCrossesSolid(spawn, hit.position))
+        {
+            Debug.LogError("Enemy has no unobstructed spawn on the NavMesh.", this);
+            return;
+        }
         m_Agent.enabled = true;
-        if (!NavMesh.SamplePosition(transform.position, out var hit, spawnSnapDistance, m_Agent.areaMask) ||
-            !m_Agent.Warp(hit.position))
+        if (!m_Agent.Warp(hit.position))
         {
             Debug.LogError("Enemy could not be placed on the NavMesh; check its spawn position and bake.", this);
             m_Agent.enabled = false;
@@ -68,6 +76,18 @@ public class EnemyBrain : NetworkBehaviour
         m_NetworkState.Value = EnemyStateId.Wander;
         m_Ready = true;
         SetState(EnemyStateId.Wander);
+    }
+
+    bool SpawnCrossesSolid(Vector3 from, Vector3 to)
+    {
+        Vector3 travel = Vector3.ProjectOnPlane(to - from, Vector3.up);
+        if (travel.sqrMagnitude < .0001f) return false;
+        float radius = Mathf.Max(.02f, m_Agent.radius * Mathf.Abs(transform.lossyScale.x));
+        Vector3 origin = from + Vector3.up * Mathf.Max(radius + .05f, m_Agent.height * transform.lossyScale.y * .5f);
+        foreach (var hit in Physics.SphereCastAll(origin, radius, travel.normalized, travel.magnitude,
+                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (!hit.collider.transform.IsChildOf(transform) && !hit.rigidbody) return true;
+        return false;
     }
 
     public override void OnNetworkDespawn() => SuspendAI();
